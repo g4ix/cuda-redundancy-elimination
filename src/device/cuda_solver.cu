@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <cuda_runtime.h>
-#include "host_memory_manager.h" // Include la struttura DataContainer (file .h C-compatibile)
+#include "host_memory_manager.h"
 
 // --- Configurazione e Utility ---
 #define BLOCK_DIM 16
@@ -17,7 +17,7 @@
 // KERNEL LOGIC (DEVICE CODE) - Responsabilità: Calcolo M e Delta
 // -----------------------------------------------------
 
-__global__ void InequalityKernel(int* A_dev, int* C_dev, int* L_dev, int* U_dev,
+__global__ void InequalityKernel(float* A_dev, float* C_dev, float* L_dev, float* U_dev,
                                  bool* ComparisonResults_dev, int N, int R) {
 
     int i = blockIdx.x * blockDim.x + threadIdx.x; 
@@ -69,7 +69,7 @@ __global__ void AggregationKernel(bool* ComparisonResults_dev, bool* IsRedundant
 // -----------------------------------------------------
 
 // Metodo Helper per Allocazione Device
-void allocateDeviceMemory(int N, int R, int* &A_dev, int* &C_dev, int* &L_dev, int* &U_dev, 
+void allocateDeviceMemory(int N, int R, float* &A_dev, float* &C_dev, float* &L_dev, float* &U_dev, 
                           bool* &ComparisonResults_dev, bool* &IsRedundant_dev) {
     CUDA_CHECK(cudaMalloc((void**)&A_dev, N * R * sizeof(int)));
     CUDA_CHECK(cudaMalloc((void**)&C_dev, N * sizeof(int)));
@@ -80,7 +80,7 @@ void allocateDeviceMemory(int N, int R, int* &A_dev, int* &C_dev, int* &L_dev, i
 }
 
 // Metodo Helper per Pulizia Device
-void freeDeviceMemory(int* A_dev, int* C_dev, int* L_dev, int* U_dev, 
+void freeDeviceMemory(float* A_dev, float* C_dev, float* L_dev, float* U_dev, 
                       bool* ComparisonResults_dev, bool* IsRedundant_dev) {
     cudaFree(A_dev);
     cudaFree(C_dev);
@@ -98,17 +98,17 @@ extern "C" void launchCudaRedundancyCheck(const DataContainer* data) {
     int N = data->N;
     int R = data->R;
 
-    int *A_dev, *C_dev, *L_dev, *U_dev;
+    float *A_dev, *C_dev, *L_dev, *U_dev;
     bool *ComparisonResults_dev, *IsRedundant_dev;
 
     // 1. Allocazione Memoria Device
     allocateDeviceMemory(N, R, A_dev, C_dev, L_dev, U_dev, ComparisonResults_dev, IsRedundant_dev);
 
     // 2. Trasferimento Host -> Device
-    CUDA_CHECK(cudaMemcpy(A_dev, data->A_host, N * R * sizeof(int), cudaMemcpyHostToDevice));
-    CUDA_CHECK(cudaMemcpy(C_dev, data->C_host, N * sizeof(int), cudaMemcpyHostToDevice));
-    CUDA_CHECK(cudaMemcpy(L_dev, data->L_host, R * sizeof(int), cudaMemcpyHostToDevice));
-    CUDA_CHECK(cudaMemcpy(U_dev, data->U_host, R * sizeof(int), cudaMemcpyHostToDevice));
+    CUDA_CHECK(cudaMemcpy(A_dev, data->A_host, N * R * sizeof(float), cudaMemcpyHostToDevice));
+    CUDA_CHECK(cudaMemcpy(C_dev, data->C_host, N * sizeof(float), cudaMemcpyHostToDevice));
+    CUDA_CHECK(cudaMemcpy(L_dev, data->L_host, R * sizeof(float), cudaMemcpyHostToDevice));
+    CUDA_CHECK(cudaMemcpy(U_dev, data->U_host, R * sizeof(float), cudaMemcpyHostToDevice));
     
     // 3. Configurazione e Lancio Kernel
     dim3 block1(BLOCK_DIM, BLOCK_DIM); 

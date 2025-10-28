@@ -1,63 +1,76 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdbool.h>
+#include <time.h> 
 
-// Definizione della struttura per la gestione dei dati
+// Definizione della struttura (invariata)
 typedef struct {
-    int N; // Numero di disequazioni
-    int R; // Numero di variabili
-    int* A_host;
-    int* C_host;
-    int* L_host;
-    int* U_host;
+    int N;
+    int R;
+    float* A_host;
+    float* C_host;
+    float* L_host;
+    float* U_host;
     bool* IsRedundant_host;
 } DataContainer;
 
-// --- Dichiarazioni esterne delle funzioni ---
+// --- Dichiarazioni esterne (invariate) ---
 extern bool allocateHostMemory(DataContainer* data);
 extern void freeHostMemory(DataContainer* data);
 extern bool readInputFromFile(const char* filename, DataContainer* data);
-
-// Funzione implementata in cuda_solver.cu (Notare che è extern "C" in .cu per il C linker)
 extern void launchCudaRedundancyCheck(const DataContainer* data);
 
-// Funzione per stampare i risultati (I/O)
+// Funzione di stampa (invariata)
 void printResults(const char* filename, const DataContainer* data) {
-    printf("\n--- Risultati Analisi Ridondanza per %s ---\n", filename);
+    printf("\n--- Results for %s ---\n", filename);
     int redundant_count = 0;
     for (int i = 0; i < data->N; ++i) {
         if (data->IsRedundant_host[i]) {
             redundant_count++;
         }
     }
-    printf("Totale disequazioni ridondanti: %d su %d\n", redundant_count, data->N);
+    printf("Total redundant inequalities: %d / %d\n", redundant_count, data->N);
 }
 
 int main(int argc, char *argv[]) {
     if (argc < 2) {
-        fprintf(stderr, "USO: %s <file_input_1> [<file_input_2> ...]\n", argv[0]);
+        fprintf(stderr, "USAGE: %s <input_file_1> [<input_file_2> ...]\n", argv[0]);
         return 1; 
     }
 
     // Itera su tutti i file forniti
     for (int file_idx = 1; file_idx < argc; ++file_idx) {
         const char* current_filename = argv[file_idx];
-        DataContainer data = {0}; // Inizializza tutti i membri a zero/NULL
+        DataContainer data = {0}; 
 
         printf("\n======================================================\n");
         printf("Processing file: %s\n", current_filename);
         
-        // 1. Legge il file e alloca la memoria Host
         if (!readInputFromFile(current_filename, &data)) {
-            // La gestione dell'errore è in readInputFromFile
             continue; 
         }
         printf("Data loaded successfully (N=%d, R=%d)\n", data.N, data.R);
         
-        // 2. Esecuzione del calcolo su GPU
+        // --- 2. INIZIO BENCHMARK ---
+        clock_t start, end;
+        double gpu_time_used;
+        
         printf("Launching CUDA computation...\n");
+        
+        start = clock(); // Avvia il timer
+        
+        // Esecuzione del calcolo su GPU
         launchCudaRedundancyCheck(&data);
+        
+        end = clock(); // Ferma il timer
+        
         printf("CUDA computation finished.\n");
+
+        // Calcola e stampa il tempo
+        gpu_time_used = ((double) (end - start)) / CLOCKS_PER_SEC;
+        printf("\n>>> EXECUTION TIME: %f seconds <<<\n", gpu_time_used);
+        // --- FINE BENCHMARK ---
+        
         
         // 3. Stampa dei risultati
         printResults(current_filename, &data);

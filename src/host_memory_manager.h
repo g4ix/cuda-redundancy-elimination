@@ -5,10 +5,10 @@
 typedef struct {
     int N; 
     int R; 
-    int* A_host;
-    int* C_host;
-    int* L_host;
-    int* U_host;
+    float* A_host;
+    float* C_host;
+    float* L_host;
+    float* U_host;
     bool* IsRedundant_host;
 } DataContainer;
 

@@ -8,10 +8,10 @@ bool allocateHostMemory(DataContainer* data) {
     if (data->N <= 0 || data->R <= 0) return false;
     
     // Utilizza malloc per le allocazioni C
-    data->A_host = (int*)malloc(data->N * data->R * sizeof(int));
-    data->C_host = (int*)malloc(data->N * sizeof(int));
-    data->L_host = (int*)malloc(data->R * sizeof(int));
-    data->U_host = (int*)malloc(data->R * sizeof(int));
+    data->A_host = (float*)malloc(data->N * data->R * sizeof(float));
+    data->C_host = (float*)malloc(data->N * sizeof(float));
+    data->L_host = (float*)malloc(data->R * sizeof(float));
+    data->U_host = (float*)malloc(data->R * sizeof(float));
     data->IsRedundant_host = (bool*)malloc(data->N * sizeof(bool));
 
     if (!data->A_host || !data->C_host || !data->L_host || !data->U_host || !data->IsRedundant_host) {
@@ -64,12 +64,12 @@ bool readInputFromFile(const char* filename, DataContainer* data) {
     // 3. Legge la matrice A e i termini noti C
     for (int i = 0; i < data->N; ++i) {
         for (int j = 0; j < data->R; ++j) {
-            if (fscanf(inputFile, "%d", &data->A_host[i * data->R + j]) != 1) {
+            if (fscanf(inputFile, "%f", &data->A_host[i * data->R + j]) != 1) {
                 fprintf(stderr, "ERRORE: Dati insufficienti per A nel file %s.\n", filename);
                 fclose(inputFile); freeHostMemory(data); return false;
             }
         }
-        if (fscanf(inputFile, "%d", &data->C_host[i]) != 1) {
+        if (fscanf(inputFile, "%f", &data->C_host[i]) != 1) {
             fprintf(stderr, "ERRORE: Termine noto mancante per la disequazione %d nel file %s.\n", i, filename);
             fclose(inputFile); freeHostMemory(data); return false;
         }
@@ -77,7 +77,7 @@ bool readInputFromFile(const char* filename, DataContainer* data) {
 
     // 4. Legge i vincoli di dominio L e U
     for (int j = 0; j < data->R; ++j) {
-        if (fscanf(inputFile, "%d %d", &data->L_host[j], &data->U_host[j]) != 2) {
+        if (fscanf(inputFile, "%f %f", &data->L_host[j], &data->U_host[j]) != 2) {
             fprintf(stderr, "ERRORE: Dati insufficienti per i vincoli di dominio per la variabile x%d nel file %s.\n", j, filename);
             fclose(inputFile); freeHostMemory(data); return false;
         }
