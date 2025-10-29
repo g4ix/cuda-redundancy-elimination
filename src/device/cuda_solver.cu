@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <cuda_runtime.h>
-#include "host_memory_manager.h"
+#include "utils.h"
 
 // --- Configurazione e Utility ---
 #define BLOCK_DIM 16
@@ -100,6 +100,18 @@ extern "C" void launchCudaRedundancyCheck(const DataContainer* data) {
 
     float *A_dev, *C_dev, *L_dev, *U_dev;
     bool *ComparisonResults_dev, *IsRedundant_dev;
+
+    // Calcola la memoria GPU utilizzata
+    size_t gpu_memory = 0;
+    gpu_memory += N * R * sizeof(float);      // A_dev
+    gpu_memory += N * sizeof(float);          // C_dev
+    gpu_memory += R * sizeof(float);          // L_dev
+    gpu_memory += R * sizeof(float);          // U_dev
+    gpu_memory += N * N * sizeof(bool);       // ComparisonResults_dev
+    gpu_memory += N * sizeof(bool);           // IsRedundant_dev
+    
+    // Memorizza il valore nella struttura (cast per rimuovere const)
+    ((DataContainer*)data)->gpu_memory_used = gpu_memory;
 
     // 1. Allocazione Memoria Device
     allocateDeviceMemory(N, R, A_dev, C_dev, L_dev, U_dev, ComparisonResults_dev, IsRedundant_dev);

@@ -1,4 +1,4 @@
-#include "host_memory_manager.h" 
+#include "utils.h" 
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdbool.h>
@@ -85,4 +85,34 @@ bool readInputFromFile(const char* filename, DataContainer* data) {
 
     fclose(inputFile);
     return true;
+}
+
+// Funzione per stampare il sistema di disequazioni (senza dominio)
+void printSystem(const DataContainer* data, const char* title) {
+    printf("=== %s ===\n", title);
+    printf("Number of inequalities: %d\n", data->N);
+    printf("Number of variables: %d\n\n", data->R);
+
+    for (int i = 0; i < data->N; ++i) {
+        // Salta la stampa se la disequazione è contrassegnata come ridondante
+        if (data->IsRedundant_host[i]) {
+            continue;
+        }
+
+        printf("[%d] ", i);
+        for (int j = 0; j < data->R; ++j) {
+            printf("%+10.2f·x_%-2d ", data->A_host[i * data->R + j], j);
+        }
+        printf(" >= %+10.2f\n", data->C_host[i]);
+    }
+    printf("\n");
+}
+
+// Funzione per stampare solo i vincoli di dominio
+void printDomain(const DataContainer* data) {
+    printf("Domain constraints:\n");
+    for (int j = 0; j < data->R; ++j) {
+        printf("        L[%d] = %-10.2f <= x_%-2d <= %-10.2f = U[%d]\n", j, data->L_host[j], j, data->U_host[j], j);
+    }
+    printf("\n");
 }
