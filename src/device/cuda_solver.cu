@@ -28,9 +28,9 @@ __global__ void InequalityKernel(float* A_dev, float* C_dev, float* L_dev, float
         long long M = 0;
 
         for (int k = 0; k < R; k++) {
-            int a_ik = A_dev[i * R + k];
-            int a_jk = A_dev[j * R + k];
-            int d_k = a_jk - a_ik; 
+            float a_ik = A_dev[i * R + k];
+            float a_jk = A_dev[j * R + k];
+            float d_k = a_jk - a_ik; 
 
             if (d_k > 0) {
                 M += (long long)d_k * U_dev[k]; 

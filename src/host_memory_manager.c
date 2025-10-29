@@ -30,7 +30,7 @@ void freeHostMemory(DataContainer* data) {
     free(data->U_host);
     free(data->IsRedundant_host);
     
-    // Resetta i puntatori a NULL (buona pratica C)
+    // Resetta i puntatori a NULL
     data->A_host = NULL;
     data->C_host = NULL;
     data->L_host = NULL;
