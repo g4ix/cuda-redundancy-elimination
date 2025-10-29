@@ -1,2 +1,5 @@
 .vscode
 src/main
+*.o
+out
+redundancy_solver
