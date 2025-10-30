@@ -122,7 +122,6 @@ void printDomain(const DataContainer* data) {
 
 // Function to print a detailed summary of the results
 void printSummary(const DataContainer* data, double gpu_time_used) {
-    printf("===================\n\n");
     printf("=== FINAL NON-REDUNDANT SYSTEM ===\n\n");
     
 
@@ -136,7 +135,7 @@ void printSummary(const DataContainer* data, double gpu_time_used) {
             printf(" >= %+10.2f\n", data->C_host[i]);
         }
     }
-    printf("\n\n");
+    printf("\n");
 
     printf("=== SUMMARY ===\n\n");
 
