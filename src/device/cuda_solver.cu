@@ -3,8 +3,9 @@
 #include <cuda_runtime.h>
 #include "utils.h"
 
-// --- Configurazione e Utility ---
 #define BLOCK_DIM 16
+
+// Function to check for CUDA errors
 #define CUDA_CHECK(call) { \
     cudaError err = call; \
     if (err != cudaSuccess) { \
@@ -13,10 +14,7 @@
     } \
 }
 
-// -----------------------------------------------------
-// KERNEL LOGIC (DEVICE CODE) - Responsabilità: Calcolo M e Delta
-// -----------------------------------------------------
-
+// Kernel who is responsible for calculating M and Delta, and determining implication
 __global__ void InequalityKernel(float* A_dev, float* C_dev, float* L_dev, float* U_dev,
                                  bool* ComparisonResults_dev, int N, int R) {
 
@@ -44,10 +42,7 @@ __global__ void InequalityKernel(float* A_dev, float* C_dev, float* L_dev, float
     }
 }
 
-// -----------------------------------------------------
-// KERNEL LOGIC (DEVICE CODE) - Responsabilità: Riduzione/Aggregazione
-// -----------------------------------------------------
-
+// Kernel who is responsible for aggregating the results and determining redundancy
 __global__ void AggregationKernel(bool* ComparisonResults_dev, bool* IsRedundant_dev, int N) {
 
     int j = blockIdx.x * blockDim.x + threadIdx.x;
@@ -64,22 +59,19 @@ __global__ void AggregationKernel(bool* ComparisonResults_dev, bool* IsRedundant
     }
 }
 
-// -----------------------------------------------------
-// HOST DRIVER LOGIC (CUDA MANAGEMENT)
-// -----------------------------------------------------
 
-// Metodo Helper per Allocazione Device
+// Function for allocating device memory
 void allocateDeviceMemory(int N, int R, float* &A_dev, float* &C_dev, float* &L_dev, float* &U_dev, 
                           bool* &ComparisonResults_dev, bool* &IsRedundant_dev) {
-    CUDA_CHECK(cudaMalloc((void**)&A_dev, N * R * sizeof(int)));
-    CUDA_CHECK(cudaMalloc((void**)&C_dev, N * sizeof(int)));
-    CUDA_CHECK(cudaMalloc((void**)&L_dev, R * sizeof(int)));
-    CUDA_CHECK(cudaMalloc((void**)&U_dev, R * sizeof(int)));
+    CUDA_CHECK(cudaMalloc((void**)&A_dev, N * R * sizeof(float)));
+    CUDA_CHECK(cudaMalloc((void**)&C_dev, N * sizeof(float)));
+    CUDA_CHECK(cudaMalloc((void**)&L_dev, R * sizeof(float)));
+    CUDA_CHECK(cudaMalloc((void**)&U_dev, R * sizeof(float)));
     CUDA_CHECK(cudaMalloc((void**)&ComparisonResults_dev, N * N * sizeof(bool)));
     CUDA_CHECK(cudaMalloc((void**)&IsRedundant_dev, N * sizeof(bool)));
 }
 
-// Metodo Helper per Pulizia Device
+// Function for freeing device memory
 void freeDeviceMemory(float* A_dev, float* C_dev, float* L_dev, float* U_dev, 
                       bool* ComparisonResults_dev, bool* IsRedundant_dev) {
     cudaFree(A_dev);
@@ -90,10 +82,7 @@ void freeDeviceMemory(float* A_dev, float* C_dev, float* L_dev, float* U_dev,
     cudaFree(IsRedundant_dev);
 }
 
-/*
- * FUNZIONE WRAPPER HOST: launchCudaRedundancyCheck
- * Questa funzione è 'extern "C"' per essere chiamata dal main.c
- */
+// Main function to launch the redundancy check
 extern "C" void launchCudaRedundancyCheck(const DataContainer* data) {
     int N = data->N;
     int R = data->R;
@@ -101,7 +90,7 @@ extern "C" void launchCudaRedundancyCheck(const DataContainer* data) {
     float *A_dev, *C_dev, *L_dev, *U_dev;
     bool *ComparisonResults_dev, *IsRedundant_dev;
 
-    // Calcola la memoria GPU utilizzata
+    // Calculate GPU memory usage
     size_t gpu_memory = 0;
     gpu_memory += N * R * sizeof(float);      // A_dev
     gpu_memory += N * sizeof(float);          // C_dev
@@ -110,20 +99,19 @@ extern "C" void launchCudaRedundancyCheck(const DataContainer* data) {
     gpu_memory += N * N * sizeof(bool);       // ComparisonResults_dev
     gpu_memory += N * sizeof(bool);           // IsRedundant_dev
     
-    // Memorizza il valore nella struttura (cast per rimuovere const)
     ((DataContainer*)data)->gpu_memory_used = gpu_memory;
 
-    // 1. Allocazione Memoria Device
+    // Allocating device memory
     allocateDeviceMemory(N, R, A_dev, C_dev, L_dev, U_dev, ComparisonResults_dev, IsRedundant_dev);
 
-    // 2. Trasferimento Host -> Device
+    // Transfer data from Host to Device
     CUDA_CHECK(cudaMemcpy(A_dev, data->A_host, N * R * sizeof(float), cudaMemcpyHostToDevice));
     CUDA_CHECK(cudaMemcpy(C_dev, data->C_host, N * sizeof(float), cudaMemcpyHostToDevice));
     CUDA_CHECK(cudaMemcpy(L_dev, data->L_host, R * sizeof(float), cudaMemcpyHostToDevice));
     CUDA_CHECK(cudaMemcpy(U_dev, data->U_host, R * sizeof(float), cudaMemcpyHostToDevice));
-    
-    // 3. Configurazione e Lancio Kernel
-    dim3 block1(BLOCK_DIM, BLOCK_DIM); 
+
+    // Configure and launch kernels
+    dim3 block1(BLOCK_DIM, BLOCK_DIM);
     dim3 grid1((N + BLOCK_DIM - 1) / BLOCK_DIM, (N + BLOCK_DIM - 1) / BLOCK_DIM);
     InequalityKernel<<<grid1, block1>>>(A_dev, C_dev, L_dev, U_dev, ComparisonResults_dev, N, R);
     CUDA_CHECK(cudaGetLastError());
@@ -135,9 +123,9 @@ extern "C" void launchCudaRedundancyCheck(const DataContainer* data) {
 
     CUDA_CHECK(cudaDeviceSynchronize());
 
-    // 4. Trasferimento Device -> Host (Risultato Finale)
+    // Transfer results from Device to Host
     CUDA_CHECK(cudaMemcpy(data->IsRedundant_host, IsRedundant_dev, N * sizeof(bool), cudaMemcpyDeviceToHost));
 
-    // 5. Pulizia Memoria Device
+    // Free device memory
     freeDeviceMemory(A_dev, C_dev, L_dev, U_dev, ComparisonResults_dev, IsRedundant_dev);
 }
