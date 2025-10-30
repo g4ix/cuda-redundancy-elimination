@@ -3,3 +3,5 @@ src/main
 *.o
 out
 redundancy_solver
+build
+*.obj
