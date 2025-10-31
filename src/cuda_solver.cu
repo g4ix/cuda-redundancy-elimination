@@ -84,7 +84,7 @@ void freeDeviceMemory(float* A_dev, float* C_dev, float* L_dev, float* U_dev,
 
 int main(int argc, char *argv[]) {
     float total_runtime =0.0f;
-    size_t memory_usage = 0;
+    size_t max_memory_usage = 0;
 
     if (argc != 2) {
         fprintf(stderr, "USAGE: %s <input_file>\n", argv[0]);
@@ -102,8 +102,8 @@ int main(int argc, char *argv[]) {
     printSystem(&data, "INPUT DATA");
     printDomain(&data);
 
-    int N = data->N;
-    int R = data->R;
+    int N = data.N;
+    int R = data.R;
     float *A_dev, *C_dev, *L_dev, *U_dev;
     bool *ComparisonResults_dev, *IsRedundant_dev;
     cudaEvent_t start, stop;
@@ -111,7 +111,7 @@ int main(int argc, char *argv[]) {
     CUDA_CHECK(cudaEventCreate(&start));
     CUDA_CHECK(cudaEventCreate(&stop));
 
-    CUDA_CHECK(cudaEventRecord(&start));
+    CUDA_CHECK(cudaEventRecord(start));
 
     CUDA_CHECK(cudaMalloc((void**)&A_dev, N * R * sizeof(float)));
     CUDA_CHECK(cudaMalloc((void**)&C_dev, N * sizeof(float)));
@@ -129,13 +129,13 @@ int main(int argc, char *argv[]) {
           N * sizeof(bool)           // IsRedundant_dev
         );      
     
-    ((DataContainer*)data)->memory_usage = max_memory_usage;
+    data.memory_usage = max_memory_usage;
 
     // Transfer data from Host to Device
-    CUDA_CHECK(cudaMemcpy(A_dev, data->A_host, N * R * sizeof(float), cudaMemcpyHostToDevice));
-    CUDA_CHECK(cudaMemcpy(C_dev, data->C_host, N * sizeof(float), cudaMemcpyHostToDevice));
-    CUDA_CHECK(cudaMemcpy(L_dev, data->L_host, R * sizeof(float), cudaMemcpyHostToDevice));
-    CUDA_CHECK(cudaMemcpy(U_dev, data->U_host, R * sizeof(float), cudaMemcpyHostToDevice));
+    CUDA_CHECK(cudaMemcpy(A_dev, data.A_host, N * R * sizeof(float), cudaMemcpyHostToDevice));
+    CUDA_CHECK(cudaMemcpy(C_dev, data.C_host, N * sizeof(float), cudaMemcpyHostToDevice));
+    CUDA_CHECK(cudaMemcpy(L_dev, data.L_host, R * sizeof(float), cudaMemcpyHostToDevice));
+    CUDA_CHECK(cudaMemcpy(U_dev, data.U_host, R * sizeof(float), cudaMemcpyHostToDevice));
 
     // Configure and launch kernels
     dim3 block1(BLOCK_DIM, BLOCK_DIM);
@@ -148,20 +148,21 @@ int main(int argc, char *argv[]) {
     AggregationKernel<<<grid2, block2>>>(ComparisonResults_dev, IsRedundant_dev, N);
     CUDA_CHECK(cudaGetLastError());
 
+    CUDA_CHECK(cudaDeviceSynchronize());
+
     // Transfer results from Device to Host
-    CUDA_CHECK(cudaMemcpy(data->IsRedundant_host, IsRedundant_dev, N * sizeof(bool), cudaMemcpyDeviceToHost));
+    CUDA_CHECK(cudaMemcpy(data.IsRedundant_host, IsRedundant_dev, N * sizeof(bool), cudaMemcpyDeviceToHost));
 
     CUDA_CHECK(cudaFree(A_dev));
     CUDA_CHECK(cudaFree(C_dev));
     CUDA_CHECK(cudaFree(L_dev));
-    CUDA_CHECK(cudaFree(U_dev));
     CUDA_CHECK(cudaFree(ComparisonResults_dev));
     CUDA_CHECK(cudaFree(IsRedundant_dev));
 
     CUDA_CHECK(cudaEventRecord(stop));
-    CUDA_CHECK(cudaDeviceSynchronize(stop));
+    CUDA_CHECK(cudaEventSynchronize(stop));
     CUDA_CHECK(cudaEventElapsedTime(&total_runtime, start, stop));
-    ((DataContainer*)data)->elapsed_time = total_runtime;
+    data.elapsed_time = total_runtime;
 
     printSummary(&data);
     freeHostMemory(&data);

@@ -15,6 +15,10 @@ typedef struct {
     size_t memory_usage;     // GPU memory usage in bytes
 } DataContainer;
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 // Function for memory allocation on the host
 bool allocateHostMemory(DataContainer* data);
 // Function for freeing memory on the host
@@ -25,3 +29,9 @@ bool readInputFromFile(const char* filename, DataContainer* data);
 void printSystem(const DataContainer* data, const char* title);
 // Function to print the domain constraints
 void printDomain(const DataContainer* data);
+// Function to print summary
+void printSummary(const DataContainer* data);
+
+#ifdef __cplusplus
+}
+#endif

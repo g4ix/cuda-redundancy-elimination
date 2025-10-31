@@ -121,7 +121,7 @@ void printDomain(const DataContainer* data) {
 }
 
 // Function to print a detailed summary of the results
-void printSummary(const DataContainer* data, double gpu_time_used) {
+void printSummary(const DataContainer* data) {
     printf("=== FINAL NON-REDUNDANT SYSTEM ===\n\n");
     
     // Print only the non-redundant inequalities

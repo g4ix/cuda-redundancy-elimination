@@ -9,11 +9,11 @@ NVCC_FLAGS = -rdc=true -arch=sm_75 -Isrc
 C_FLAGS  = -std=c99 -Wall -O3
 
 # Target executable 
-TARGET = redundancy_solver
+TARGET = redundancy_checker
 
 # Source files
-C_SRCS = src/main.c src/utils.c
-CU_SRCS = src/device/cuda_solver.cu
+C_SRCS = src/utils.c
+CU_SRCS = src/cuda_solver.cu
 
 # Object files
 OBJS = $(C_SRCS:.c=.o) $(CU_SRCS:.cu=.o)
@@ -34,12 +34,6 @@ OUTPUT_FILES = $(patsubst $(TEST_DIR)/%.txt,$(OUTPUT_DIR)/%_out.txt,$(TEST_FILES
 
 .PHONY: all clean demo 
 
-# Test verbosity
-TEST_VERB = 2
-
-# Benchmark verbosity
-BENCHMARK_VERB = 0
-
 all: $(TARGET)
 
 # Link object files to create the executable
@@ -47,7 +41,7 @@ $(TARGET): $(OBJS)
 	$(NVCC) $(NVCC_FLAGS) -o $@ $^
 
 # Compile source files to object files
-src/device/%.o: src/device/%.cu
+src/%.o: src/%.cu
 	$(NVCC) $(NVCC_FLAGS) -c $< -o $@
 
 src/%.o: src/%.c

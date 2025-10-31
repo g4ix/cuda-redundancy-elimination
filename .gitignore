@@ -2,6 +2,6 @@
 src/main
 *.o
 out
-redundancy_solver
+redundancy_checker
 build
 *.obj
