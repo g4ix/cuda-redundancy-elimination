@@ -11,7 +11,8 @@ typedef struct {
     float* L_host;              // Lower bounds vector
     float* U_host;              // Upper bounds vector
     bool* IsRedundant_host;     // Redundancy flags
-    size_t gpu_memory_used;     // GPU memory usage in bytes
+    float elapsed_time;
+    size_t memory_usage;     // GPU memory usage in bytes
 } DataContainer;
 
 // Function for memory allocation on the host

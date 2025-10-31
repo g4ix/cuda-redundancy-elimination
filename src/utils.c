@@ -124,7 +124,6 @@ void printDomain(const DataContainer* data) {
 void printSummary(const DataContainer* data, double gpu_time_used) {
     printf("=== FINAL NON-REDUNDANT SYSTEM ===\n\n");
     
-
     // Print only the non-redundant inequalities
     for (int i = 0; i < data->N; ++i) {
         if (!data->IsRedundant_host[i]) {
@@ -162,8 +161,8 @@ void printSummary(const DataContainer* data, double gpu_time_used) {
 
     printf("Total redundant inequalities: %d / %d\n", redundant_count, data->N);
     // TODO: spostare la logica del calcolo in cuda_solver.cu
-    printf("Total elapsed time (GPU computation): %.3f ms\n", gpu_time_used * 1000.0);
+    printf("Total elapsed time (GPU computation): %.3f ms\n", data->elapsed_time);
     printf("GPU memory usage: %zu B (%d MB)\n", 
-           data->gpu_memory_used, 
-           (int)data->gpu_memory_used / (1024 * 1024));
+           data->memory_usage, 
+           (int)data->memory_usage / (1024 * 1024));
 }

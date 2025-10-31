@@ -82,27 +82,54 @@ void freeDeviceMemory(float* A_dev, float* C_dev, float* L_dev, float* U_dev,
     cudaFree(IsRedundant_dev);
 }
 
-// Main function to launch the redundancy check
-extern "C" void launchCudaRedundancyCheck(const DataContainer* data) {
+int main(int argc, char *argv[]) {
+    float total_runtime =0.0f;
+    size_t memory_usage = 0;
+
+    if (argc != 2) {
+        fprintf(stderr, "USAGE: %s <input_file>\n", argv[0]);
+        return 1;
+    }
+
+    const char* current_filename = argv[1];
+    DataContainer data = {0};
+
+    if (!readInputFromFile(current_filename, &data)) {
+        fprintf(stderr, "Failed to read input from %s\n", current_filename);
+        return 1;
+    }
+
+    printSystem(&data, "INPUT DATA");
+    printDomain(&data);
+
     int N = data->N;
     int R = data->R;
-
     float *A_dev, *C_dev, *L_dev, *U_dev;
     bool *ComparisonResults_dev, *IsRedundant_dev;
+    cudaEvent_t start, stop;
 
-    // Calculate GPU memory usage
-    size_t gpu_memory = 0;
-    gpu_memory += N * R * sizeof(float);      // A_dev
-    gpu_memory += N * sizeof(float);          // C_dev
-    gpu_memory += R * sizeof(float);          // L_dev
-    gpu_memory += R * sizeof(float);          // U_dev
-    gpu_memory += N * N * sizeof(bool);       // ComparisonResults_dev
-    gpu_memory += N * sizeof(bool);           // IsRedundant_dev
+    CUDA_CHECK(cudaEventCreate(&start));
+    CUDA_CHECK(cudaEventCreate(&stop));
+
+    CUDA_CHECK(cudaEventRecord(&start));
+
+    CUDA_CHECK(cudaMalloc((void**)&A_dev, N * R * sizeof(float)));
+    CUDA_CHECK(cudaMalloc((void**)&C_dev, N * sizeof(float)));
+    CUDA_CHECK(cudaMalloc((void**)&L_dev, R * sizeof(float)));
+    CUDA_CHECK(cudaMalloc((void**)&U_dev, R * sizeof(float)));
+    CUDA_CHECK(cudaMalloc((void**)&ComparisonResults_dev, N * N * sizeof(bool)));
+    CUDA_CHECK(cudaMalloc((void**)&IsRedundant_dev, N * sizeof(bool)));
+
+    max_memory_usage = max(max_memory_usage, 
+        N * R * sizeof(float) +      // A_dev
+          N * sizeof(float) +        // C_dev
+          R * sizeof(float) +        // L_dev
+          R * sizeof(float) +        // U_dev
+          N * N * sizeof(bool) +     // ComparisonResults_dev
+          N * sizeof(bool)           // IsRedundant_dev
+        );      
     
-    ((DataContainer*)data)->gpu_memory_used = gpu_memory;
-
-    // Allocating device memory
-    allocateDeviceMemory(N, R, A_dev, C_dev, L_dev, U_dev, ComparisonResults_dev, IsRedundant_dev);
+    ((DataContainer*)data)->memory_usage = max_memory_usage;
 
     // Transfer data from Host to Device
     CUDA_CHECK(cudaMemcpy(A_dev, data->A_host, N * R * sizeof(float), cudaMemcpyHostToDevice));
@@ -121,11 +148,23 @@ extern "C" void launchCudaRedundancyCheck(const DataContainer* data) {
     AggregationKernel<<<grid2, block2>>>(ComparisonResults_dev, IsRedundant_dev, N);
     CUDA_CHECK(cudaGetLastError());
 
-    CUDA_CHECK(cudaDeviceSynchronize());
-
     // Transfer results from Device to Host
     CUDA_CHECK(cudaMemcpy(data->IsRedundant_host, IsRedundant_dev, N * sizeof(bool), cudaMemcpyDeviceToHost));
 
-    // Free device memory
-    freeDeviceMemory(A_dev, C_dev, L_dev, U_dev, ComparisonResults_dev, IsRedundant_dev);
+    CUDA_CHECK(cudaFree(A_dev));
+    CUDA_CHECK(cudaFree(C_dev));
+    CUDA_CHECK(cudaFree(L_dev));
+    CUDA_CHECK(cudaFree(U_dev));
+    CUDA_CHECK(cudaFree(ComparisonResults_dev));
+    CUDA_CHECK(cudaFree(IsRedundant_dev));
+
+    CUDA_CHECK(cudaEventRecord(stop));
+    CUDA_CHECK(cudaDeviceSynchronize(stop));
+    CUDA_CHECK(cudaEventElapsedTime(&total_runtime, start, stop));
+    ((DataContainer*)data)->elapsed_time = total_runtime;
+
+    printSummary(&data);
+    freeHostMemory(&data);
+
+    return 0;
 }
