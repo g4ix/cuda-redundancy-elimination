@@ -32,7 +32,7 @@ BENCHMARK_FILES = $(wildcard $(BENCHMARK_DIR)/*.txt)
 # Output files
 OUTPUT_FILES = $(patsubst $(TEST_DIR)/%.txt,$(OUTPUT_DIR)/%_out.txt,$(TEST_FILES))
 
-.PHONY: all clean demo 
+.PHONY: all clean demo profile
 
 all: $(TARGET)
 
@@ -51,10 +51,6 @@ src/%.o: src/%.c
 $(OUTPUT_DIR):
 	mkdir -p $(OUTPUT_DIR)
 
-# Create benchmark directory if it doesn't exist
-$(BENCHMARK_DIR):
-	mkdir -p $(BENCHMARK_DIR)
-
 # Demo target to run the program on test cases
 demo: $(OUTPUT_FILES)
 
@@ -62,6 +58,14 @@ demo: $(OUTPUT_FILES)
 $(OUTPUT_DIR)/%_out.txt: $(TEST_DIR)/%.txt $(TARGET) | $(OUTPUT_DIR)
 	@echo "Running test $< and saving output to $@"
 	-@./$(TARGET) $< > $@
+
+# Profile target using nsys nvprof
+profile: $(TARGET) $(BENCHMARK_FILES) | $(BENCHMARK_DIR)
+	rm -f *.nsys-rep *.sqlite
+	-@for f in $(BENCHMARK_FILES); do \
+		echo "Profiling $$f with nsys nvprof"; \
+		nsys nvprof ./$(TARGET) -f $$f -v $(BENCHMARK_VERB); \
+	done
 
 # Clean up generated files
 clean:
