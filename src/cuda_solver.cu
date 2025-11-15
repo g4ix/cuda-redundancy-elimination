@@ -22,8 +22,8 @@ __global__ void InequalityKernel(float* A_dev, float* C_dev, float* L_dev, float
     int j = blockIdx.y * blockDim.y + threadIdx.y; 
 
     if (i < N && j < N && i != j) {
-        long long Delta = (long long)C_dev[j] - (long long)C_dev[i];
-        long long M = 0;
+        float Delta = C_dev[j] - C_dev[i];
+        float M = 0;
 
         for (int k = 0; k < R; k++) {
             float a_ik = A_dev[i * R + k];
@@ -31,13 +31,13 @@ __global__ void InequalityKernel(float* A_dev, float* C_dev, float* L_dev, float
             float d_k = a_jk - a_ik; 
 
             if (d_k > 0) {
-                M += (long long)d_k * U_dev[k]; 
+                M += d_k * U_dev[k]; 
             } else if (d_k < 0) {
-                M += (long long)d_k * L_dev[k]; 
+                M += d_k * L_dev[k]; 
             }
         }
 
-        bool is_implied = (M < Delta);
+        bool is_implied = (M >= Delta);
         ComparisonResults_dev[j * N + i] = is_implied;
     }
 }
@@ -57,29 +57,6 @@ __global__ void AggregationKernel(bool* ComparisonResults_dev, bool* IsRedundant
         }
         IsRedundant_dev[j] = is_redundant;
     }
-}
-
-
-// Function for allocating device memory
-void allocateDeviceMemory(int N, int R, float* &A_dev, float* &C_dev, float* &L_dev, float* &U_dev, 
-                          bool* &ComparisonResults_dev, bool* &IsRedundant_dev) {
-    CUDA_CHECK(cudaMalloc((void**)&A_dev, N * R * sizeof(float)));
-    CUDA_CHECK(cudaMalloc((void**)&C_dev, N * sizeof(float)));
-    CUDA_CHECK(cudaMalloc((void**)&L_dev, R * sizeof(float)));
-    CUDA_CHECK(cudaMalloc((void**)&U_dev, R * sizeof(float)));
-    CUDA_CHECK(cudaMalloc((void**)&ComparisonResults_dev, N * N * sizeof(bool)));
-    CUDA_CHECK(cudaMalloc((void**)&IsRedundant_dev, N * sizeof(bool)));
-}
-
-// Function for freeing device memory
-void freeDeviceMemory(float* A_dev, float* C_dev, float* L_dev, float* U_dev, 
-                      bool* ComparisonResults_dev, bool* IsRedundant_dev) {
-    cudaFree(A_dev);
-    cudaFree(C_dev);
-    cudaFree(L_dev);
-    cudaFree(U_dev);
-    cudaFree(ComparisonResults_dev);
-    cudaFree(IsRedundant_dev);
 }
 
 int main(int argc, char *argv[]) {
@@ -148,6 +125,7 @@ int main(int argc, char *argv[]) {
     AggregationKernel<<<grid2, block2>>>(ComparisonResults_dev, IsRedundant_dev, N);
     CUDA_CHECK(cudaGetLastError());
 
+    // Ensure all kernels have finished executing because all subsequent operations depend on their results
     CUDA_CHECK(cudaDeviceSynchronize());
 
     // Transfer results from Device to Host
