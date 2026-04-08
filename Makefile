@@ -6,7 +6,7 @@ CC   = gcc
 
 # Compiler flags
 NVCC_FLAGS = -rdc=true -arch=sm_75 -Isrc
-C_FLAGS  = -std=c99 -Wall -O3
+C_FLAGS  = -std=c99 -Wall -O3 -I/usr/local/cuda/include
 
 # Target executable 
 TARGET = redundancy_checker

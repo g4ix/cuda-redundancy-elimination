@@ -2,35 +2,42 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdbool.h>
+#include <string.h>      
+#include <cuda_runtime.h> 
 
-// Function for memory allocation on the host
+// Funzione per l'allocazione della memoria Pinned sull'host
 bool allocateHostMemory(DataContainer* data) {
     if (data->N <= 0 || data->R <= 0) return false;
     
-    data->A_host = (float*)malloc(data->N * data->R * sizeof(float));
-    data->C_host = (float*)malloc(data->N * sizeof(float));
-    data->L_host = (float*)malloc(data->R * sizeof(float));
-    data->U_host = (float*)malloc(data->R * sizeof(float));
-    data->IsRedundant_host = (bool*)malloc(data->N * sizeof(bool));
+    // Usiamo cudaMallocHost al posto di malloc per memoria Page-Locked (Pinned)
+    cudaError_t err1 = cudaMallocHost((void**)&data->A_host, data->N * data->R * sizeof(float));
+    cudaError_t err2 = cudaMallocHost((void**)&data->C_host, data->N * sizeof(float));
+    cudaError_t err3 = cudaMallocHost((void**)&data->L_host, data->R * sizeof(float));
+    cudaError_t err4 = cudaMallocHost((void**)&data->U_host, data->R * sizeof(float));
+    cudaError_t err5 = cudaMallocHost((void**)&data->IsRedundant_host, data->N * sizeof(bool));
 
-    // Check for successful allocation
-    if (!data->A_host || !data->C_host || !data->L_host || !data->U_host || !data->IsRedundant_host) {
-        fprintf(stderr, "Error: Memory allocation failed.\n");
+    // Controllo per il successo dell'allocazione
+    if (err1 != cudaSuccess || err2 != cudaSuccess || err3 != cudaSuccess || 
+        err4 != cudaSuccess || err5 != cudaSuccess) {
+        fprintf(stderr, "Error: Pinned Memory allocation failed.\n");
         freeHostMemory(data); 
         return false;
     }
+
+    // Azzeriamo l'array dei booleani per evitare falsi positivi
+    memset(data->IsRedundant_host, 0, data->N * sizeof(bool));
+
     return true;
 }
 
-// Function for freeing memory on the host
+// Funzione per liberare la memoria Pinned sull'host
 void freeHostMemory(DataContainer* data) {
-    free(data->A_host);
-    free(data->C_host);
-    free(data->L_host);
-    free(data->U_host);
-    free(data->IsRedundant_host);
+    if (data->A_host) cudaFreeHost(data->A_host);
+    if (data->C_host) cudaFreeHost(data->C_host);
+    if (data->L_host) cudaFreeHost(data->L_host);
+    if (data->U_host) cudaFreeHost(data->U_host);
+    if (data->IsRedundant_host) cudaFreeHost(data->IsRedundant_host);
     
-    // Set pointers to NULL after freeing
     data->A_host = NULL;
     data->C_host = NULL;
     data->L_host = NULL;
@@ -38,8 +45,7 @@ void freeHostMemory(DataContainer* data) {
     data->IsRedundant_host = NULL;
 }
 
-
-// Function to read input data from a file
+// Funzione per leggere i dati di input da file (QUELLA CHE ERA SPARITA!)
 bool readInputFromFile(const char* filename, DataContainer* data) {
     FILE* inputFile = fopen(filename, "r");
 
@@ -48,20 +54,20 @@ bool readInputFromFile(const char* filename, DataContainer* data) {
         return false;
     }
 
-    // 1. Read N and R
+    // 1. Legge N e R
     if (fscanf(inputFile, "%d %d", &data->N, &data->R) != 2) {
         fprintf(stderr, "Error: Unable to read N and R from file %s.\n", filename);
         fclose(inputFile);
         return false;
     }
 
-    // 2. Allocate memory after reading N and R
+    // 2. Alloca la memoria (ora userà la Pinned Memory!)
     if (!allocateHostMemory(data)) {
         fclose(inputFile);
         return false;
     }
 
-    // 3. Read the coefficient matrix A and known terms vector C
+    // 3. Legge matrice A e vettore C
     for (int i = 0; i < data->N; ++i) {
         for (int j = 0; j < data->R; ++j) {
             if (fscanf(inputFile, "%f", &data->A_host[i * data->R + j]) != 1) {
@@ -75,7 +81,7 @@ bool readInputFromFile(const char* filename, DataContainer* data) {
         }
     }
 
-    // 4. Read the domain constraints L and U
+    // 4. Legge L e U
     for (int j = 0; j < data->R; ++j) {
         if (fscanf(inputFile, "%f %f", &data->L_host[j], &data->U_host[j]) != 2) {
             fprintf(stderr, "Error: Insufficient data for domain constraints for variable x%d in file %s.\n", j, filename);
@@ -87,31 +93,25 @@ bool readInputFromFile(const char* filename, DataContainer* data) {
     return true;
 }
 
-// Function to print the system of inequalities
+// Funzione per stampare il sistema di disequazioni
 void printSystem(const DataContainer* data, const char* title) {
     printf("=== %s ===\n", title);
     printf("Number of inequalities: %d\n", data->N);
     printf("Number of variables: %d\n\n", data->R);
 
     for (int i = 0; i < data->N; ++i) {
-        // If the inequality is flagged as redundant, skip and do not print it
-        if (data->IsRedundant_host[i]) {
-            continue;
-        }
+        if (data->IsRedundant_host[i]) continue;
 
-        // Print the index of the inequality
         printf("[%d] ", i);
-        // Print the coefficients for the inequality
         for (int j = 0; j < data->R; ++j) {
-            printf("%+10.2f·x_%-2d ", data->A_host[i * data->R + j], j);
+            printf("%+10.2f*x_%-2d ", data->A_host[i * data->R + j], j);
         }
-        // Print the known term for the inequality
         printf(" >= %+10.2f\n", data->C_host[i]);
     }
     printf("\n");
 }
 
-// Function to print only the domain constraints
+// Funzione per stampare i domini
 void printDomain(const DataContainer* data) {
     printf("Domain constraints:\n");
     for (int j = 0; j < data->R; ++j) {
@@ -120,49 +120,35 @@ void printDomain(const DataContainer* data) {
     printf("\n");
 }
 
-// Function to print a detailed summary of the results
+// Funzione per il sommario finale
 void printSummary(const DataContainer* data) {
     printf("=== FINAL NON-REDUNDANT SYSTEM ===\n\n");
-    
-    // Print only the non-redundant inequalities
     for (int i = 0; i < data->N; ++i) {
         if (!data->IsRedundant_host[i]) {
             printf("[%d] ", i);
             for (int j = 0; j < data->R; ++j) {
-                printf("%+10.2f·x_%-2d ", data->A_host[i * data->R + j], j);
+                printf("%+10.2f*x_%-2d ", data->A_host[i * data->R + j], j);
             }
             printf(" >= %+10.2f\n", data->C_host[i]);
         }
     }
-    printf("\n");
+    printf("\n=== SUMMARY ===\n\n");
 
-    printf("=== SUMMARY ===\n\n");
-
-    // Print the corresponding indices of redundant inequalities
     int redundant_count = 0;
     printf("Redundant inequalities indices: ");
     bool first = true;
     for (int i = 0; i < data->N; ++i) {
         if (data->IsRedundant_host[i]) {
-            if (!first) {
-                printf(", ");
-            }
+            if (!first) printf(", ");
             printf("%d", i);
             first = false;
             redundant_count++;
         }
     }
-    // If there are no redundant inequalities, print "None"
-    if (redundant_count == 0) {
-        printf("None");
-    }
-    printf("\n");
-
+    if (redundant_count == 0) printf("None");
+    printf("\n\n");
 
     printf("Total redundant inequalities: %d / %d\n", redundant_count, data->N);
-    // TODO: spostare la logica del calcolo in cuda_solver.cu
     printf("Total elapsed time (GPU computation): %.3f ms\n", data->elapsed_time);
-    printf("GPU memory usage: %zu B (%d MB)\n", 
-           data->memory_usage, 
-           (int)data->memory_usage / (1024 * 1024));
+    printf("GPU memory usage: %zu B (%d MB)\n", data->memory_usage, (int)(data->memory_usage / (1024 * 1024)));
 }
