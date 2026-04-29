@@ -1,9 +1,9 @@
-#include "utils.h" 
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdbool.h>
 #include <string.h>      
-#include <cuda_runtime.h> 
+#include <cuda_runtime.h>
+#include "utils.h" 
 
 // Funzione per l'allocazione della memoria Pinned sull'host
 bool allocateHostMemory(DataContainer* data) {
