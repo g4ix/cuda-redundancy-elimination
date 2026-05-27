@@ -66,8 +66,10 @@ a_11 a_12 ... a_1R  c_1
 a_21 a_22 ... a_2R  c_2
 ...
 a_N1 a_N2 ... a_NR  c_N
-l_1 l_2 ... l_R
-u_1 u_2 ... u_R
+l_1 u_1
+l_2 u_2
+...
+l_R u_R
 ```
 
 **Legenda:**
