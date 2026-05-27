@@ -91,63 +91,6 @@ l_R u_R
 
 ---
 
-## Come verificare che funzioni
-
-### Test rapido — caso con un vincolo ridondante
-
-```bash
-./redundancy_checker test/one_redundant.txt
-```
-
-Il sistema ha 3 disuguaglianze in 2 variabili. Ci si aspetta che **almeno un vincolo** risulti ridondante nell'output.
-
-### Test caso non ridondante
-
-```bash
-./redundancy_checker test/not_redundant.txt
-```
-
-Nessun vincolo deve essere marcato come ridondante.
-
-### Test ridondanza nascosta
-
-```bash
-./redundancy_checker test/hidden_redundancy.txt
-```
-
-Caso più sottile: ridondanza non immediatamente ovvia.
-
-### Eseguire tutti i test in sequenza
-
-```bash
-for f in test/*.txt; do
-    echo "=== $f ==="; ./redundancy_checker "$f"
-done
-```
-
-### Test edge case (per sviluppo)
-
-**Caso: Una sola disuguaglianza**
-```
-1 2
-1 1 0
-0 0
-10 10
-```
-Risultato atteso: nessun vincolo ridondante (non c'è confronto possibile).
-
-**Caso: Valori negativi estremi**
-```
-2 1
--1000000 100
-+1000000 100
-0
-1000000
-```
-Risultato atteso: un vincolo ridondante grazie ai bounds.
-
----
-
 ## Benchmark
 
 I file in `benchmark/` coprono dimensioni sistematiche:
@@ -185,22 +128,6 @@ Makefile
 4. **Accesso coalescente** alla global memory usando la matrice trasposta $A^T$
 5. **Race condition benigna** sulla scrittura di `IsRedundant`: più thread possono scrivere `true` sulla stessa cella senza danni
 6. **Pinned memory** su host per transfer veloce PCIe tra CPU e GPU
-
----
-
-## Performance
-
-**Test su NVIDIA GeForce MX450 (compute capability 7.2):**
-
-| Dataset | N | R | Ridondanti | Tempo GPU |
-|---------|---|---|-----------|----------|
-| `one_redundant.txt` | 3 | 2 | 1/3 | 2.29 ms |
-| `not_redundant.txt` | 4 | 2 | 0/4 | 2.60 ms |
-| `hidden_redundancy.txt` | 2 | 2 | 1/2 | 1.57 ms |
-| `system_M02_N064.txt` | 64 | 2 | 61/64 | 1.72 ms |
-| `system_M05_N256.txt` | 256 | 5 | 178/256 | 1.65 ms |
-
-✅ Performance **sub-millisecondo** per problemi di taglia moderata.
 
 ---
 
