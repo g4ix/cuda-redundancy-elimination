@@ -2,7 +2,7 @@
 
 Rilevamento GPU-accelerato di **vincoli ridondanti** in sistemi di disuguaglianze lineari della forma:
 
-$$A\mathbf{x} \leq \mathbf{c}, \quad \mathbf{l} \leq \mathbf{x} \leq \mathbf{u}$$
+$$A\mathbf{x} \geq \mathbf{c}, \quad \mathbf{l} \leq \mathbf{x} \leq \mathbf{u}$$
 
 Un vincolo $i$ è **ridondante** se è implicato dagli altri vincoli del sistema e può essere eliminato senza modificare il poliedro ammissibile.
 
@@ -20,10 +20,10 @@ Un vincolo $i$ è **ridondante** se è implicato dagli altri vincoli del sistema
 ### GPU supportate
 
 Il progetto è compilato con `-arch=sm_75` (compute capability 7.5), supportando:
-- **NVIDIA RTX Turing**: RTX 2060, 2070, 2080, 2090 e varianti
+- **NVIDIA Turing**: RTX 2060, 2070, 2080 e varianti
 - **NVIDIA Ampere**: RTX 30 series, RTX A-series
-- **NVIDIA Ada**: RTX 40 series
-- **NVIDIA Hopper**: H100, L40 e superiori
+- **NVIDIA Ada Lovelace**: RTX 40 series, L40 / L40S
+- **NVIDIA Hopper**: H100 e superiori
 
 **Nota**: Per GPU più vecchie (compute capability < 7.5), modifica il Makefile:
 ```bash
@@ -82,12 +82,14 @@ l_R u_R
 **Esempio concreto** (`test/one_redundant.txt`):
 ```
 3 2                  # 3 disuguaglianze, 2 variabili
-5 0 10               # 5*x_0 + 0*x_1 <= 10
-4 0 11               # 4*x_0 + 0*x_1 <= 11  (RIDONDANTE)
-0 1 0                # 0*x_0 + 1*x_1 <= 0
-0 10                 # Lower bounds: x_0 >= 0, x_1 >= 10
-0 10                 # Upper bounds: x_0 <= 10, x_1 <= 10
+5 0 10               # 5*x_0 + 0*x_1 >= 10  ->  x_0 >= 2     (RIDONDANTE: implicata da [1])
+4 0 11               # 4*x_0 + 0*x_1 >= 11  ->  x_0 >= 2.75
+0 1 0                # 0*x_0 + 1*x_1 >= 0   ->  x_1 >= 0
+0 10                 # variabile x_0 nel dominio [0, 10]
+0 10                 # variabile x_1 nel dominio [0, 10]
 ```
+
+Il vincolo `[0]` (`x_0 >= 2`) è ridondante perché il vincolo `[1]` impone la condizione più forte `x_0 >= 2.75`, che lo implica automaticamente.
 
 ---
 

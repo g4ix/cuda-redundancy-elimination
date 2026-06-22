@@ -59,12 +59,13 @@ $(OUTPUT_DIR)/%_out.txt: $(TEST_DIR)/%.txt $(TARGET) | $(OUTPUT_DIR)
 	@echo "Running test $< and saving output to $@"
 	-@./$(TARGET) $< > $@
 
-# Profile target using nsys nvprof
-profile: $(TARGET) $(BENCHMARK_FILES) | $(BENCHMARK_DIR)
+# Profile target using nsys
+# NB: il binario accetta UN SOLO argomento (il file di input), quindi passiamo solo $$f.
+profile: $(TARGET) $(BENCHMARK_FILES)
 	rm -f *.nsys-rep *.sqlite
 	-@for f in $(BENCHMARK_FILES); do \
-		echo "Profiling $$f with nsys nvprof"; \
-		nsys nvprof ./$(TARGET) -f $$f -v $(BENCHMARK_VERB); \
+		echo "Profiling $$f with nsys"; \
+		nsys profile --stats=true -o "profile_$$(basename $$f .txt)" ./$(TARGET) $$f; \
 	done
 
 # Clean up generated files

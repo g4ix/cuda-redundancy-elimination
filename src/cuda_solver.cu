@@ -78,9 +78,10 @@ __global__ void InequalityKernelShared(const float* __restrict__ A_transposed_de
     __shared__ float s_A_i[BLOCK_DIM][BLOCK_DIM];
     __shared__ float s_A_j[BLOCK_DIM][BLOCK_DIM];
 
-    float M = 0.0f;
+    float M = 0.0f;       // min su [l,u] di (A_j - A_i)·x  -> serve a verificare se D_j è implicata da D_i
+    float M_rev = 0.0f;   // min su [l,u] di (A_i - A_j)·x  -> implicazione inversa, per gestire i vincoli mutuamente implicati (duplicati)
     float Delta = 0.0f;
-    
+
     // Controllo per non uscire dai limiti della matrice e ignorare la diagonale (i == j)
     bool valid = (i < N && j < N && i != j);
 
@@ -141,9 +142,11 @@ __global__ void InequalityKernelShared(const float* __restrict__ A_transposed_de
                 float d_k = a_jk - a_ik;
 
                 if (d_k > 0) {
-                    M += d_k * s_L[k_local];
+                    M     += d_k * s_L[k_local];   // d_k * l_k
+                    M_rev -= d_k * s_U[k_local];   // (-d_k) * u_k
                 } else if (d_k < 0) {
-                    M += d_k * s_U[k_local];
+                    M     += d_k * s_U[k_local];   // d_k * u_k
+                    M_rev -= d_k * s_L[k_local];   // (-d_k) * l_k
                 }
             }
         }
@@ -154,9 +157,16 @@ __global__ void InequalityKernelShared(const float* __restrict__ A_transposed_de
     }
 
     // --- 3. SCRITTURA RISULTATO FINALE ---
-    // Se la soglia è superata, la disequazione j-esima è ridondante.
+    // D_j è implicata da D_i quando M >= Delta.
+    // ATTENZIONE ai duplicati: se i e j si implicano a vicenda (vincoli identici o
+    // equivalenti nel dominio) la condizione vale in ENTRAMBE le direzioni e, senza
+    // accorgimenti, verrebbero eliminati tutti e due. In caso di implicazione mutua
+    // marchiamo come ridondante solo l'indice maggiore, conservandone sempre uno.
     if (valid && M >= Delta) {
-        IsRedundant_dev[j] = true; // Race condition benigna
+        bool reverse_implies = (M_rev >= -Delta); // D_i implicata da D_j (Delta_ji = c_i - c_j = -Delta)
+        if (!reverse_implies || j > i) {
+            IsRedundant_dev[j] = true; // Race condition benigna
+        }
     }
 }
 

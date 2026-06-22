@@ -1,0 +1,66 @@
+% =====================================================================
+% Capitolo 2 - Formalizzazione del problema (versione CORRETTA)
+% Modifica: l'operatore e la dicitura "massimo" sono stati sostituiti con
+% "minimo" (caso peggiore). I valori della funzione a tratti (d_k l_k per
+% d_k > 0, ecc.) erano GIA' corretti: sono infatti il minimo di d_k x_k sul
+% dominio, non il massimo. Anche la condizione finale M >= Delta resta invariata.
+% =====================================================================
+
+\section{Formalizzazione del problema}
+Si consideri un sistema di disequazioni lineari della forma
+$$
+D_i:\;\sum_{k=1}^{r} a_{ik} x_k \ge c_i, \qquad i = 1,\dots,n
+$$
+dove:
+\begin{itemize}
+     \item $a_{ik} \in \mathbb{Z}$ per ogni $i = 1,\dots,n$ e $k = 1,\dots,r$;
+     \item $c_i \in \mathbb{Z}$ per ogni $i = 1,\dots,n$;
+    \item le variabili decisionali sono soggette a vincoli di dominio
+$$
+x_k \in [l_k, u_k], \qquad l_k, u_k \in \mathbb{Z}, \qquad k = 1,\dots,r.
+$$
+\end{itemize}
+L'obiettivo è determinare quali disequazioni del sistema siano ridondanti, cioè eliminabili senza alterare l'insieme delle soluzioni ammissibili.
+
+Per verificare se una disequazione $D_j$ è implicata da una disequazione $D_i$ nel dominio assegnato, si considera la differenza tra i coefficienti:
+$$
+d_k = a_{jk} - a_{ik}, \qquad k = 1,\dots,r
+$$
+e la quantità
+$$
+\Delta = c_j - c_i.
+$$
+Poiché ogni soluzione ammissibile per $D_i$ soddisfa $\sum_k a_{ik} x_k \ge c_i$, vale
+$$
+\sum_{k=1}^{r} a_{jk} x_k \;=\; \sum_{k=1}^{r} a_{ik} x_k \;+\; \sum_{k=1}^{r} d_k x_k \;\ge\; c_i + \sum_{k=1}^{r} d_k x_k .
+$$
+Per garantire che $D_j$ sia soddisfatta da \emph{ogni} punto ammissibile per $D_i$ occorre considerare il \textbf{caso peggiore}, cioè il valore \emph{minimo} che il termine $\sum_k d_k x_k$ può assumere nel dominio:
+$$
+M = \sum_{k=1}^{r} \min_{x_k \in [l_k, u_k]} (d_k x_k).
+$$
+Poiché ogni variabile è indipendente e limitata in un intervallo chiuso, il contributo che minimizza ciascuna componente è:
+$$
+\min_{x_k \in [l_k, u_k]} (d_k x_k) =
+\begin{cases}
+d_k l_k & \text{se } d_k > 0 \\
+d_k u_k & \text{se } d_k < 0 \\
+0 & \text{se } d_k = 0
+\end{cases}
+$$
+Di conseguenza:
+$$
+M = \sum_{k=1}^{r}
+\begin{cases}
+d_k l_k & \text{se } d_k > 0 \\
+d_k u_k & \text{se } d_k < 0 \\
+0 & \text{se } d_k = 0
+\end{cases}
+$$
+Se risulta
+$$
+M \ge \Delta,
+$$
+allora si ha $\sum_k a_{jk} x_k \ge c_i + M \ge c_i + \Delta = c_j$ per ogni punto ammissibile per $D_i$: la disequazione $D_j$ è quindi logicamente implicata da $D_i$ nel dominio considerato e può essere marcata come ridondante.
+
+\medskip
+\noindent\textbf{Osservazione (vincoli mutuamente implicati).} Se due disequazioni si implicano a vicenda nel dominio (ad esempio vincoli identici o equivalenti), la condizione $M \ge \Delta$ è verificata in entrambe le direzioni. In tal caso la rimozione di \emph{entrambe} altererebbe l'insieme ammissibile: si conserva quindi sempre uno dei due vincoli, marcando come ridondante soltanto quello di indice maggiore.
