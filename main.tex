@@ -1,0 +1,58 @@
+\documentclass{article}
+\usepackage{graphicx}
+\usepackage[margin=3cm]{geometry}
+\usepackage[italian]{babel}
+\usepackage{float}
+\usepackage{svg}
+\usepackage{subscript}
+\usepackage{verbatim}
+\usepackage{amsmath}
+\usepackage{tocloft}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\renewcommand{\cftchapleader}{\cftdotfill{\cftdotsep}} % Puntini per i Chapter
+\renewcommand{\cftsecleader}{\cftdotfill{\cftdotsep}} % Puntini per le Section
+\begin{document}
+\begin{center}
+
+
+    {\large\bfseries UNIVERSITÀ DEGLI STUDI DI UDINE} \\
+
+    \vspace{1.5cm}
+
+    {\Huge\bfseries Eliminazione di disequazioni ridondanti in CUDA} \\
+
+    \vspace{2cm}
+
+
+    \begin{minipage}{0.45\textwidth}
+        \centering
+        \textbf{Fontanot Gabriele - 152320} \\
+        fontanot.gabriele@spes.uniud.it\\
+
+        \vspace{0.5cm}
+
+        \textbf{Simeoni Gaia - 157159} \\
+        simeoni.gaia@spes.uniud.it
+    \end{minipage}
+
+    \vspace{2cm}
+
+    % Anno Accademico
+    {\large Anno Accademico: 2025/2026}
+
+\end{center}
+\vspace{1.5cm} % Spazio tra il Frontespizio e l'Indice
+\begingroup
+\tableofcontents
+\endgroup
+\thispagestyle{empty}
+\newpage
+\input{chapters/00_intro}
+\input{chapters/01_problem_form}
+\input{chapters/03_methods}
+\input{chapters/05_results}
+\input{chapters/06_evaluation}
+\input{chapters/07_conclusion}
+\input{chapters/08_usage}
+\end{document}

@@ -1,0 +1,78 @@
+\section{Metodologia adottata per la soluzione}
+
+L'implementazione sviluppata in CUDA si basa su una parallelizzazione del problema della ridondanza attraverso una strategia a tre fasi complementari.
+
+L'algoritmo è stato suddiviso in tre fasi principali, eseguite nell'ordine seguente:
+\begin{enumerate}
+    \item la trasposizione della matrice dei coefficienti;
+    \item il rilevamento della \emph{Domain Redundancy} tramite Parallel Reduction;
+    \item il test pairwise per l'implicazione tra coppie di vincoli.
+\end{enumerate}
+
+\subsection{Trasposizione della matrice dei coefficienti}
+
+La matrice dei coefficienti $A \in \mathbb{R}^{n \times r}$ viene inizialmente copiata sulla GPU in formato row-major. Prima del calcolo principale, essa viene trasposta con un kernel dedicato, ottenendo una rappresentazione $A^T$ più favorevole agli accessi in memoria durante il kernel di confronto pairwise.
+
+La trasposizione utilizza:
+\begin{itemize}
+    \item memoria condivisa;
+    \item tiling;
+    \item padding di una colonna aggiuntiva nella tile condivisa, per evitare bank conflict;
+    \item accessi coalesced sia in lettura sia in scrittura.
+\end{itemize}
+
+Questa scelta riduce il costo degli accessi globali e migliora la bandwidth effettiva del kernel pairwise successivo.
+
+\subsection{Kernel di Domain Redundancy e pattern di Parallel Reduction}
+
+Prima del test pairwise viene lanciato un kernel di \emph{Domain Redundancy} che implementa il \textbf{pattern fondamentale di Parallel Reduction}. Il kernel assegna a ciascun blocco di thread l'elaborazione di un singolo vincolo $i$ e ne calcola il minimo della funzione obiettivo nel dominio (la quantità $M_i$ definita nella Sezione~2) in tre fasi:
+\begin{enumerate}
+    \item \textbf{accumulazione parziale:} i \texttt{BLOCK\_DIM} thread del blocco si suddividono le $R$ variabili e ciascuno somma in un registro privato il contributo minimo delle componenti di sua competenza;
+    \item \textbf{riduzione ad albero logaritmico:} le somme parziali, salvate in memoria condivisa, vengono combinate dimezzando a ogni passo il numero di thread attivi, fino a ottenere il totale in $O(\log \texttt{BLOCK\_DIM})$ passi;
+    \item \textbf{scrittura del risultato:} il solo thread $0$ confronta il minimo con $c_i$ e, se $M_i \ge c_i$, marca il vincolo come ridondante.
+\end{enumerate}
+Il Parallel Reduction è un pattern cruciale in CUDA poiché combina $N$ valori in $O(\log N)$ passi sfruttando la parallelizzazione massiva, ed è uno dei pattern fondamentali dei corsi di programmazione GPU.
+
+\subsection{Kernel pairwise di verifica della ridondanza}
+Il kernel pairwise assegna a ciascun thread una coppia $(i,j)$ di disequazioni. Per quella coppia, il thread:
+
+\begin{itemize}
+    \item calcola $\Delta = c_j - c_i$;
+    \item scorre tutte le variabili $k = 1,\dots,r$;
+    \item valuta $d_k = a_{jk} - a_{ik}$;
+    \item accumula il contributo a $M$ scegliendo il bound corretto:
+    \begin{itemize}
+        \item $l_k$ se $d_k > 0$;
+        \item $u_k$ se $d_k < 0$.
+    \end{itemize}
+\end{itemize}
+
+Il confronto finale è:
+
+$$ M \ge \Delta $$
+
+Se la condizione è soddisfatta, il vincolo $D_j$ viene marcato come ridondante. Per evitare di eliminare \emph{entrambi} i vincoli quando $D_i$ e $D_j$ si implicano a vicenda (vincoli identici o equivalenti nel dominio), il kernel calcola in parallelo anche l'implicazione inversa: in caso di mutua implicazione viene marcato come ridondante soltanto quello di indice maggiore, conservandone sempre uno.
+
+\subsection{Tecniche CUDA adottate nel kernel pairwise}
+
+Le principali ottimizzazioni implementate all'interno del kernel \texttt{InequalityKernelShared} sono le seguenti:
+
+\paragraph{Shared memory tiling}
+Per ridurre la latenza, gli intervalli di dominio, insieme ai blocchi della matrice trasposta, vengono caricati in porzioni di memoria condivisa (\texttt{\_\_shared\_\_ float s\_L}, \texttt{s\_U}, \texttt{s\_A\_i}, \texttt{s\_A\_j}). Suddividendo l'elaborazione in tile di dimensione \texttt{BLOCK\_DIM}, i thread dello stesso blocco riutilizzano i dati comuni, riducendo il costo degli accessi alla memoria globale.
+
+\paragraph{Sincronizzazione intra-block}
+L'uso della barriera \texttt{\_\_syncthreads()} viene impiegato in due punti del ciclo sui tile: subito dopo il caricamento dei dati in
+shared memory, per garantire che il tile sia interamente disponibile prima dell'inizio del calcolo, e al termine dell'elaborazione matematica, per evitare che i thread più veloci sovrascrivano in modo prematuro la memoria condivisa con il tile successivo.
+
+\paragraph{Accessi coalesced e Broadcast}
+La trasposizione preventiva della matrice garantisce che gli indici di colonna (\texttt{col\_i} e \texttt{col\_j}), calcolati utilizzando \texttt{threadIdx.x}, mappino letture adiacenti in memoria globale. Questo permette transazioni coalesced. Inoltre, durante la fase di calcolo, la lettura di \texttt{s\_A\_j[k\_local][ty]} sfrutta il meccanismo hardware di broadcast, poiché tutti i thread del warp (che condividono la stessa coordinata \texttt{ty}) accedono simultaneamente al medesimo banco di memoria condivisa senza generare conflitti.
+
+\paragraph{Loop unrolling}
+Nel ciclo interno preposto al calcolo delle differenze \texttt{d\_k} e all'aggiornamento della variabile \texttt{M}, viene utilizzata la direttiva \texttt{\#pragma unroll}. Sebbene il limite effettivo del ciclo (\texttt{k\_max}) sia determinato a runtime, esso è limitato superiormente dalla costante \texttt{BLOCK\_DIM}: la direttiva suggerisce quindi al compilatore di srotolare il ciclo fino a tale limite, riducendo l'overhead di salto condizionato e favorendo l'uso delle pipeline aritmetiche (ILP).
+
+\paragraph{Race condition benigna}
+La scrittura del risultato finale avviene in memoria globale tramite l'assegnazione \texttt{IsRedundant\_dev[j] = true}. Qualora multipli thread identifichino la medesima disequazione \texttt{j} come ridondante nello stesso istante, tenteranno di scrivere lo stesso valore booleano (vero) sulla medesima cella. Questo fenomeno genera una ``race condition benigna": non potendo il dato subire alterazioni semantiche, il codice evita volutamente l'uso di pesanti operazioni di blocco atomico (\texttt{atomicAdd} o \texttt{atomicCAS}), a tutto vantaggio delle prestazioni.
+
+\subsection{Osservazione sulla scalabilità}
+
+L'approccio mantiene una complessità teorica $O(n^2)$ per la fase pairwise, poiché ogni disequazione viene confrontata con tutte le altre. La fase preliminare di Domain Redundancy ha invece complessità $O(R + \log \texttt{BLOCK\_DIM})$ per vincolo su GPU, risultando significativamente più veloce. Combinando le due fasi, la parallelizzazione sulla GPU consente di rendere gestibile il costo computazionale anche per istanze di dimensione significativa.

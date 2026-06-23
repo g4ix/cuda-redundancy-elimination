@@ -1,0 +1,93 @@
+\section{Formalizzazione del problema}
+
+Si consideri un sistema di disequazioni lineari della forma
+
+$$
+D_i:\;\sum_{k=1}^{r} a_{ik} x_k \ge c_i, \qquad i = 1,\dots,n
+$$
+
+dove:
+
+\begin{itemize}
+     \item $a_{ik} \in \mathbb{Z}$ per ogni $i = 1,\dots,n$ e $k = 1,\dots,r$;
+     \item $c_i \in \mathbb{Z}$ per ogni $i = 1,\dots,n$;
+    \item le variabili decisionali sono soggette a vincoli di dominio
+$$
+x_k \in [l_k, u_k], \qquad l_k, u_k \in \mathbb{Z}, \qquad k = 1,\dots,r.
+$$
+\end{itemize}
+L’obiettivo è determinare quali disequazioni del sistema siano ridondanti, cioè eliminabili senza alterare l’insieme delle soluzioni ammissibili.
+
+Per verificare se una disequazione $D_j$ è implicata da una disequazione $D_i$ nel dominio assegnato, si considera la differenza tra i coefficienti:
+
+$$
+d_k = a_{jk} - a_{ik}, \qquad k = 1,\dots,r
+$$
+
+e la quantità
+
+$$
+\Delta = c_j - c_i.
+$$
+
+Si valuta quindi il minimo contributo ottenibile nel dominio (caso peggiore):
+
+$$
+M = \sum_{k=1}^{r} \min_{x_k \in [l_k, u_k]} (d_k x_k).
+$$
+
+Poiché ogni variabile è indipendente e limitata in un intervallo chiuso, il contributo che minimizza ciascuna componente è:
+
+$$
+\min_{x_k \in [l_k, u_k]} (d_k x_k) =
+\begin{cases}
+d_k l_k & \text{se } d_k > 0 \\
+d_k u_k & \text{se } d_k < 0 \\
+0 & \text{se } d_k = 0
+\end{cases}
+$$
+
+Di conseguenza:
+
+$$
+M = \sum_{k=1}^{r}
+\begin{cases}
+d_k l_k & \text{se } d_k > 0 \\
+d_k u_k & \text{se } d_k < 0 \\
+0 & \text{se } d_k = 0
+\end{cases}
+$$
+
+Se risulta
+
+$$
+M \ge \Delta,
+$$
+
+allora si ha $\sum_k a_{jk} x_k \ge c_i + M \ge c_i + \Delta = c_j$ per ogni punto ammissibile per $D_i$: la disequazione $D_j$ è quindi logicamente implicata da $D_i$ nel dominio considerato e può essere marcata come ridondante.
+
+\medskip
+\noindent\textbf{Osservazione (vincoli mutuamente implicati):} Se due disequazioni si implicano a vicenda nel dominio (ad esempio vincoli identici o equivalenti), la condizione $M \ge \Delta$ è verificata in entrambe le direzioni. In tal caso la rimozione di \emph{entrambe} altererebbe l'insieme ammissibile: si conserva quindi sempre uno dei due vincoli, marcando come ridondante soltanto quello di indice maggiore.
+
+\subsection{Ridondanza rispetto al dominio}
+
+Un caso particolare (e più semplice) di ridondanza si verifica quando un vincolo è già garantito dai soli bound del dominio, cioè non richiede il supporto di altri vincoli. Un vincolo $D_i$ è considerato \emph{ridondante rispetto al dominio} se:
+
+$$
+\min_{x \in [l, u]} \sum_{k=1}^{r} a_{ik} x_k \ge c_i.
+$$
+
+Questo minimo si calcola applicando la stessa regola della componente alla formula globale:
+
+$$
+M_i = \sum_{k=1}^{r}
+\begin{cases}
+a_{ik} l_k & \text{se } a_{ik} > 0 \\
+a_{ik} u_k & \text{se } a_{ik} < 0 \\
+0 & \text{se } a_{ik} = 0
+\end{cases}
+$$
+
+Se $M_i \ge c_i$, allora il vincolo è garantito dal dominio e può essere rimosso senza alterare l'insieme ammissibile.
+
+Questa condizione è \emph{sufficiente ma non necessaria} per la ridondanza complessiva, poiché non cattura le ridondanze dovute all'interazione tra vincoli. Tuttavia, è facilmente parallelizzabile su GPU tramite il pattern fondamentale di \textbf{Parallel Reduction}, rendendola conveniente come fase preliminare di screening prima del test pairwise.

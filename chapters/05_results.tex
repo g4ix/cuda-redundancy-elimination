@@ -1,0 +1,127 @@
+\section{Risultati sperimentali}
+
+\subsection{Generazione dei dataset di test}
+
+Per testare il corretto funzionamento e misurare le prestazioni dell'algoritmo, è stato sviluppato uno script Python che genera automaticamente i file di testo contenenti i sistemi di disequazioni lineari.
+
+Avere uno strumento automatico è stato fondamentale per poter testare il programma su scenari molto diversi tra loro (da sistemi piccoli e densi a sistemi grandi e sparsi), e per avere la certezza di poter ripetere i test esattamente con gli stessi dati in caso di necessità.
+
+\paragraph{Opzioni da riga di comando}
+Lo script è stato pensato per essere facile da usare da terminale e offre diversi flag per personalizzare i dati generati:
+
+\begin{description}
+    \item[\texttt{--output-dir} (o \texttt{-o}):] specifica la cartella dove verranno salvati i file generati (di default è \texttt{benchmark/})
+
+    \item[\texttt{--vars} e \texttt{--inequalities}:] permettono di indicare una lista di variabili ($M$) e una lista di disequazioni ($N$). Lo script crea in automatico tutte le combinazioni possibili tra le due liste, generando un'intera suite di test in un colpo solo
+
+    \item[\texttt{--sparsity}:] imposta la probabilità (da $0.0$ a $1.0$) di inserire dei coefficienti pari a zero. Questo serve a simulare casi d'uso più realistici, dato che nei problemi veri raramente un vincolo coinvolge contemporaneamente tutte le variabili del sistema
+
+    \item[\texttt{--seed}:] fissa il seme per la generazione dei numeri casuali. È essenziale per poter ricreare esattamente gli stessi file (con gli stessi numeri)
+
+    \item[\texttt{--coeff-range}, \texttt{--rhs-range}, \texttt{--domain-range}:] impostano i valori minimi e massimi per i coefficienti, i termini noti e i limiti del dominio. Limitare questi valori è importante per evitare che durante i calcoli sulla GPU si generino numeri troppo grandi, causando errori di \textit{overflow}
+\end{description}
+
+\paragraph{Struttura dei file generati}
+I file di test generati (\texttt{.txt}) seguono una struttura molto semplice e lineare:
+
+\begin{enumerate}
+    \item \textbf{Intestazione:} la prima riga del file contiene solo due numeri interi: $N$ (il numero totale di disequazioni) ed $M$ (il numero di variabili).
+    \item \textbf{Matrice e termini noti:} successivamente ci sono $N$ righe, una per ogni disequazione. Ogni riga è formata da $M$ numeri (i coefficienti delle variabili) e un ultimo numero alla fine, che rappresenta il termine noto.
+    \item \textbf{Limiti del dominio:} il file si chiude con $M$ righe. Ciascuna di queste contiene una coppia di numeri che rappresentano il limite inferiore e il limite superiore per quella specifica variabile.
+\end{enumerate}
+
+\subsection{Hardware utilizzato}
+
+I test sono stati condotti su quattro macchine differenti (Tabelle~\ref{tab:macchina1},~\ref{tab:macchina2},~\ref{tab:macchina3},~\ref{tab:macchina4}) con le seguenti caratteristiche hardware:
+
+% ==========================================
+% MACCHINA 1
+% ==========================================
+\begin{table}[htbp]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|c|c|c|}
+\hline
+Nome Dispositivo & \textbf{NVIDIA GeForce MX450} & \textbf{Intel Core i7 (11\textsuperscript{a} Gen)} \\ \hline
+Microarchitettura & Turing & Tiger Lake \\ \hline
+SM / Socket & 14 & 1 \\ \hline
+Core & 896 CUDA Core & 4 Core, 8 Thread \\ \hline
+Frequenza di Boost & 1.58 GHz & 4.7 GHz \\ \hline
+FLOPS di Picco (FP32) & $\sim$ 2.8 TFLOPS & $\sim$ 150 GFLOPS \\ \hline
+Memoria & 2 GB GDDR6 & 16 GB DDR4 \\ \hline
+Cache & 1 MiB (Cache L2) & 12 MiB (Cache L3) \\ \hline
+\end{tabular}
+\caption{Specifiche hardware dettagliate della Macchina 1.}
+\label{tab:macchina1}
+\end{table}
+
+% ==========================================
+% MACCHINA 2
+% ==========================================
+\begin{table}[htbp]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|c|c|c|}
+\hline
+Nome Dispositivo & \textbf{NVIDIA GeForce GTX 1660 Super} & \textbf{AMD Ryzen 5 3600} \\ \hline
+Microarchitettura & Turing & Zen 2 \\ \hline
+SM / Socket & 22 & 1 \\ \hline
+Core & 1408 CUDA Core & 6 Core, 12 Thread \\ \hline
+Frequenza di Boost & 1.78 GHz & 4.2 GHz \\ \hline
+FLOPS di Picco (FP32) & $\sim$ 5.0 TFLOPS & $\sim$ 400 GFLOPS \\ \hline
+Memoria & 6 GB GDDR6 & 16 GB DDR4 \\ \hline
+Cache & 1.5 MiB (Cache L2) & 32 MiB (Cache L3) \\ \hline
+\end{tabular}
+\caption{Specifiche hardware dettagliate della Macchina 2.}
+\label{tab:macchina2}
+\end{table}
+
+% ==========================================
+% MACCHINA 3
+% ==========================================
+\begin{table}[htbp]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|c|c|c|}
+\hline
+Nome Dispositivo & \textbf{NVIDIA GeForce GTX 1650 Max-Q} & \textbf{Intel Core i7 (8\textsuperscript{a} Gen)} \\ \hline
+Microarchitettura & Turing & Coffee Lake \\ \hline
+SM / Socket & 16 & 1 \\ \hline
+Core & 1024 CUDA Core & 6 Core, 12 Thread \\ \hline
+Frequenza di Boost & 1.15 GHz & 4.1 GHz \\ \hline
+FLOPS di Picco (FP32) & $\sim$ 2.3 TFLOPS & $\sim$ 200 GFLOPS \\ \hline
+Memoria & 4 GB GDDR5 & 16 GB DDR4 \\ \hline
+Cache & 1 MiB (Cache L2) & 9 MiB (Cache L3) \\ \hline
+\end{tabular}
+\caption{Specifiche hardware dettagliate della Macchina 3.}
+\label{tab:macchina3}
+\end{table}
+
+% ==========================================
+% MACCHINA 4
+% ==========================================
+\begin{table}[htbp]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{|c|c|c|}
+\hline
+Nome Dispositivo & \textbf{NVIDIA GeForce RTX 2060} & \textbf{AMD Ryzen 5 5600} \\ \hline
+Microarchitettura & Turing & Zen 3 \\ \hline
+SM / Socket & 34 & 1 \\ \hline
+Core & 2176 CUDA Core & 6 Core, 12 Thread \\ \hline
+Frequenza di Boost & 1.65 GHz & 4.4 GHz \\ \hline
+FLOPS di Picco (FP32) & $\sim$ 7.2 TFLOPS & $\sim$ 420 GFLOPS \\ \hline
+Memoria & 12 GB GDDR6 & 16 GB DDR4 \\ \hline
+Cache & 3 MiB (Cache L2) & 32 MiB (Cache L3) \\ \hline
+\end{tabular}
+\caption{Specifiche hardware dettagliate della Macchina 4.}
+\label{tab:macchina4}
+\end{table}
+
+\subsection{Analisi dei risultati}
+
+% DA COMPLETARE dopo l'esecuzione dei benchmark sulle quattro macchine:
+% - grafici dei tempi di esecuzione al crescere di N (e M) per ciascuna macchina;
+% - tabella dei tempi con colonne: N, M, Elapsed Time [ms], Max Memory Usage [B (MB)];
+% - estratto del profiling (nsys) sul caso più grande disponibile;
+% - confronto/speedup tra le quattro configurazioni hardware.

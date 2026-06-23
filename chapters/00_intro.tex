@@ -1,0 +1,11 @@
+\section{Introduzione}
+
+Questa relazione propone una soluzione parallela al problema dell'eliminazione delle disequazioni lineari ridondanti, sfruttando la tecnologia CUDA. Il progetto mira a stabilire quali vincoli di un sistema sono ridondanti e quali no.
+
+In un sistema di vincoli dato, una disequazione è considerata ridondante se la sua presenza non è strettamente necessaria: in altre parole, se l'insieme delle soluzioni ammissibili rimane invariato anche dopo la sua rimozione. Il problema non è semplicemente grafico, ma è legato alla verifica di una condizione di dominanza logica tra due vincoli, eseguita all'interno di un dominio limitato imposto sulle variabili.
+
+La metodologia adottata per questa verifica richiede, per ogni potenziale vincolo ridondante, di eseguire una complessa operazione basata sul calcolo di un valore minimo di caso peggiore $M$ e sul confronto con una soglia $\Delta$. È proprio la ripetizione di questo test per tutte le possibili coppie di vincoli (un processo che scala con complessità computazionale $O(N^2)$, dove $N$ è il numero di disequazioni) a generare un carico computazionale elevato.
+
+La relazione è strutturata come segue: la Sezione 2 formalizza in termini matematici il problema; la Sezione 3 illustra la metodologia di parallelizzazione adottata per risolverlo, dettagliando l'architettura software e l'uso di CUDA; la Sezione 4 presenta i risultati sperimentali su carichi di lavoro crescenti; la Sezione 5 discute le valutazioni e i limiti del metodo; la Sezione 6 conclude il progetto con un bilancio finale e i possibili sviluppi futuri; infine la Sezione 7 riassume le istruzioni d'uso del software.
+
+L'approccio sviluppato combina due tecniche complementari di rilevamento della ridondanza: una fase preliminare di \emph{Domain Redundancy} (che identifica vincoli garantiti dal solo dominio delle variabili) seguita da una fase di \emph{Pairwise Inequality Testing} (che testa tutte le coppie di vincoli). Questa strategia migliora la completezza dell'algoritmo mantenendo la complessità computazionale parallelizzabile su GPU, implementando il pattern fondamentale di \textbf{Parallel Reduction} utilizzato nei corsi di programmazione CUDA.

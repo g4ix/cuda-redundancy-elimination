@@ -58,6 +58,33 @@ make clean
 ./redundancy_checker <input_file>
 ```
 
+### Algoritmo (3 Fasi)
+
+Il programma implementa un algoritmo a **tre fasi** di rilevamento della ridondanza:
+
+#### **Fase 1: Trasposizione della Matrice dei Coefficienti**
+
+La matrice A viene trasposta per ottenere accessi coalescenti durante le fasi successive.
+
+**Pattern CUDA:** Coalesced 2D transpose con shared memory e padding `+1` per evitare bank conflicts.
+
+#### **Fase 2: Domain Redundancy (Parallel Reduction Pattern)**
+
+Per ogni vincolo, calcola il minimo della funzione obiettivo nel dominio:
+$$M_i = \sum_{k=1}^{r} \min_{x_k \in [l_k, u_k]} (a_{ik} x_k)$$
+
+Se $M_i \geq c_i$, il vincolo è garantito dai bounds → **ridondante rispetto al dominio**.
+
+**Pattern CUDA:** Parallel Reduction Tree (fondamentale per corsi di architetture parallele).
+
+#### **Fase 3: Pairwise Inequality (2D Kernel con Shared Memory)**
+
+Testa tutte le coppie $(i,j)$: se $D_j$ è implicata da $D_i$ nel dominio, marcala come ridondante.
+
+**Pattern CUDA:** 2D tiling, shared memory, loop unrolling.
+
+> **Nota pedagogica:** Vedi [DOMAIN_REDUNDANCY_PATTERN.md](DOMAIN_REDUNDANCY_PATTERN.md) per una spiegazione dettagliata del pattern di Parallel Reduction. Per una guida alle **tecniche CUDA generali** utilizzate, vedi [CUDA_TECHNIQUES_EXPLAINED.md](CUDA_TECHNIQUES_EXPLAINED.md) (spiegazione in parole semplici).
+
 ### Formato del file di input
 
 ```

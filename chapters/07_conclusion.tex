@@ -1,0 +1,26 @@
+\section{Conclusioni}
+
+\subsection{Riepilogo del lavoro}
+Il progetto ha affrontato l'eliminazione delle disequazioni lineari ridondanti in un dominio limitato, proponendone una soluzione parallela su GPU con CUDA. La verifica della ridondanza è stata ricondotta al calcolo di un valore di caso peggiore $M$ confrontato con una soglia, e l'algoritmo è stato organizzato in una pipeline a tre fasi: trasposizione coalescente della matrice dei coefficienti, una fase preliminare di \emph{Domain Redundancy} basata sul pattern di Parallel Reduction, e una fase \emph{Pairwise} che confronta tutte le coppie di vincoli.
+
+\subsection{Risultati principali}
+Il metodo si è rivelato \emph{corretto}: la verifica sperimentale, condotta confrontando l'output con la ridondanza reale ottenuta per enumerazione dei punti interi del dominio, ha mostrato che nessun vincolo necessario viene mai eliminato e che il sistema ridotto è sempre equivalente all'originale. L'introduzione della fase di Domain Redundancy ha inoltre \emph{migliorato la completezza} rispetto al solo test pairwise, individuando i vincoli garantiti direttamente dai limiti delle variabili.
+% DA COMPLETARE dopo i benchmark: sintesi quantitativa delle prestazioni
+% (tempi di esecuzione e speedup tra le quattro configurazioni hardware,
+% con rimando alla Sezione 4).
+Sul piano delle prestazioni, la parallelizzazione ha reso gestibile il costo $O(n^2)$ della fase pairwise anche su istanze di dimensione significativa; il dettaglio quantitativo e il confronto tra le quattro configurazioni hardware sono riportati nella Sezione~4.
+
+\subsection{Lezioni sui pattern CUDA}
+Dal punto di vista didattico, il progetto ha permesso di applicare diversi pattern fondamentali della programmazione su GPU: la trasposizione con accessi coalescenti e padding in shared memory per evitare i bank conflict, il \emph{tiling} in memoria condivisa con sincronizzazione intra-block, il \textbf{Parallel Reduction tree} per l'aggregazione logaritmica, il loop unrolling per favorire l'ILP e l'uso consapevole di una race condition benigna per evitare costose operazioni atomiche.
+
+\subsection{Limiti in sintesi}
+Come discusso nella Sezione~5, il metodo è una condizione \emph{sufficiente ma non completa}: non rileva le ridondanze implicate da combinazioni di più vincoli, opera sul rilassamento continuo di un dominio intero e perde di significato sui sistemi non ammissibili. Tutte le ridondanze segnalate restano comunque corrette.
+
+\subsection{Sviluppi futuri}
+I possibili sviluppi del lavoro sono:
+\begin{itemize}
+    \item estendere la rilevazione alle ridondanze implicate da \textbf{combinazioni di vincoli}, affiancando al test pairwise una verifica esatta basata su programmazione lineare per i vincoli dubbi;
+    \item integrare nello script generatore un controllo di \textbf{feasibilità} (o la generazione garantita di sistemi consistenti), così da rendere significativi i risultati sperimentali;
+    \item valutare il passaggio alla \textbf{doppia precisione} e l'introduzione di una soglia di tolleranza nei confronti $M \ge \Delta$ e $M_i \ge c_i$;
+    \item implementare varianti del Parallel Reduction (ad esempio con \emph{warp shuffle}) ed evitare il lavoro ridondante saltando i vincoli già marcati, per migliorare ulteriormente le prestazioni su sistemi di grandi dimensioni.
+\end{itemize}
