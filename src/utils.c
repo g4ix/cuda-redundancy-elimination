@@ -45,7 +45,7 @@ void freeHostMemory(DataContainer* data) {
     data->IsRedundant_host = NULL;
 }
 
-// Funzione per leggere i dati di input da file (QUELLA CHE ERA SPARITA!)
+// Funzione per leggere i dati di input da file
 bool readInputFromFile(const char* filename, DataContainer* data) {
     FILE* inputFile = fopen(filename, "r");
 
@@ -61,7 +61,7 @@ bool readInputFromFile(const char* filename, DataContainer* data) {
         return false;
     }
 
-    // 2. Alloca la memoria (ora userà la Pinned Memory!)
+    // 2. Alloca la memoria host (pinned memory)
     if (!allocateHostMemory(data)) {
         fclose(inputFile);
         return false;

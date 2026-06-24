@@ -20,15 +20,15 @@
 }
 
 
-// FASE 1: Kernel CUDA per trasposizione ultra-veloce della matrice
+// FASE 1: Kernel CUDA per la trasposizione della matrice
 // ==========================================
-// Perché? La matrice A viene letta per COLONNE nei kernel successivi.
-// Se la trasposizione non ci fosse, ogni thread farebbe accessi saltellanti
-// (non coalescenti) che sarebbero lentissimi. 
-// Con la trasposizione, gli accessi divengono coalescenti = veloce 4x-8x!
+// La matrice A viene letta per colonne nel kernel pairwise successivo.
+// Senza trasposizione, gli accessi sarebbero non coalescenti (a stride);
+// con la trasposizione diventano coalescenti, riducendo il costo degli accessi
+// alla memoria globale.
 //
-// Tecnica chiave: Tiling in Shared Memory con padding (+1 colonna) per evitare
-// bank conflicts della GPU (problema hardware: conflitti nei banchi di memoria condivisa).
+// Tecnica chiave: tiling in shared memory con padding (+1 colonna) per evitare
+// i bank conflict (conflitti tra i banchi della memoria condivisa).
 // ==========================================
 __global__ void transposeCoalesced(float *odata, const float *idata, int width, int height) {
     // Tile (mattonella) 32x32 in Shared Memory con una colonna di padding extra
@@ -52,8 +52,8 @@ __global__ void transposeCoalesced(float *odata, const float *idata, int width, 
     // prima che uno cominci a scrivere nella stessa tile in memoria condivisa
     __syncthreads();
 
-    // STEP 2: Invertiamo le coordinate del blocco (blockIdx.x ↔ blockIdx.y)
-    // Questo è il "trucco magico" che fa la trasposizione!
+    // STEP 2: Invertiamo le coordinate del blocco (blockIdx.x e blockIdx.y)
+    // E' lo scambio che realizza la trasposizione.
     x = blockIdx.y * TILE_DIM + threadIdx.x;  
     y = blockIdx.x * TILE_DIM + threadIdx.y;
 
@@ -97,15 +97,17 @@ __global__ void DomainRedundancyKernel(const float* __restrict__ A_transposed_de
 
     #pragma unroll 4
     for (int k = tx; k < R; k += BLOCK_DIM) {
-        // Leggiamo A[k][i] dalla matrice trasposta (memoria coalesced!)
+        // Leggiamo A[k][i] dalla matrice trasposta.
+        // Nota: qui l'accesso è a stride N (non coalescente); la trasposta serve
+        // soprattutto al kernel pairwise.
         float a_ik = A_transposed_dev[k * N + i];
 
-        // Calcolo del minimo contributo per questa variabile
+        // Calcolo del minimo contributo per questa variabile sul dominio [l,u]
         float contribution;
         if (a_ik > 0.0f) {
-            contribution = a_ik * L_dev[k];  // d_k > 0: minimo è a_ik * l_k
+            contribution = a_ik * L_dev[k];  // a_ik > 0: minimo in x_k = l_k
         } else if (a_ik < 0.0f) {
-            contribution = a_ik * U_dev[k];  // d_k < 0: minimo è a_ik * u_k
+            contribution = a_ik * U_dev[k];  // a_ik < 0: minimo in x_k = u_k
         } else {
             contribution = 0.0f;
         }
@@ -149,7 +151,8 @@ __global__ void InequalityKernelShared(const float* __restrict__ A_transposed_de
     int tx = threadIdx.x;
     int ty = threadIdx.y;
 
-    // Coordinate globali: 'i' è la disequazione che stiamo testando, 'j' è quella di riferimento
+    // Coordinate globali: 'j' è la disequazione candidata alla ridondanza (quella che
+    // potrebbe essere marcata), 'i' è il vincolo di riferimento che la potrebbe implicare
     int i = blockIdx.x * BLOCK_DIM + tx;
     int j = blockIdx.y * BLOCK_DIM + ty;
 
@@ -210,7 +213,7 @@ __global__ void InequalityKernelShared(const float* __restrict__ A_transposed_de
         // tutto il Tile sia caricato in Shared Memory prima di iniziare a usarlo
         __syncthreads();
 
-        // --- 2. FASE DI CALCOLO SUPER VELOCE ---
+        // --- 2. FASE DI CALCOLO ---
         if (valid) {
             // Calcoliamo il limite per l'ultimo tile (se R non è multiplo di BLOCK_DIM)
             int k_max = min(BLOCK_DIM, R - t * BLOCK_DIM);
@@ -266,7 +269,7 @@ int main(int argc, char *argv[]) {
     const char* current_filename = argv[1];
     DataContainer data = {0};
 
-    // Leggiamo i dati (sfruttando Pinned Memory se hai modificato utils.c!)
+    // Leggiamo i dati (l'host usa pinned memory, vedi utils.c)
     if (!readInputFromFile(current_filename, &data)) {
         fprintf(stderr, "Failed to read input from %s\n", current_filename);
         return 1;
