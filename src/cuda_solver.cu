@@ -285,12 +285,15 @@ int main(int argc, char *argv[]) {
     float *A_original_dev, *A_transposed_dev, *C_dev, *L_dev, *U_dev;
     bool *IsRedundant_dev;
     
-    cudaEvent_t start, stop;
-    CUDA_CHECK(cudaEventCreate(&start));
-    CUDA_CHECK(cudaEventCreate(&stop));
+    // Inizializziamo il contesto CUDA FUORI dalla misura: il costo (una tantum) di
+    // inizializzazione del contesto non deve essere conteggiato nei tempi riportati.
+    CUDA_CHECK(cudaFree(0));
 
-    // Iniziamo a contare il tempo
-    CUDA_CHECK(cudaEventRecord(start));
+    cudaEvent_t startAll, stopAll, startK, stopK;
+    CUDA_CHECK(cudaEventCreate(&startAll));
+    CUDA_CHECK(cudaEventCreate(&stopAll));
+    CUDA_CHECK(cudaEventCreate(&startK));
+    CUDA_CHECK(cudaEventCreate(&stopK));
 
     // --- 1. ALLOCAZIONE MEMORIA GPU ---
     CUDA_CHECK(cudaMalloc((void**)&A_original_dev, N * R * sizeof(float)));
@@ -317,60 +320,65 @@ int main(int argc, char *argv[]) {
     CUDA_CHECK(cudaMemcpy(L_dev, data.L_host, R * sizeof(float), cudaMemcpyHostToDevice));
     CUDA_CHECK(cudaMemcpy(U_dev, data.U_host, R * sizeof(float), cudaMemcpyHostToDevice));
 
-    // --- 3. FASE DI TRASPOSIZIONE (SULLA GPU) ---
-    // La matrice originale ha N righe e R colonne. 
-    // width = R (numero di colonne), height = N (numero di righe)
+    // --- 3. CONFIGURAZIONI DI LANCIO DEI KERNEL ---
+    // Trasposizione: la matrice originale ha N righe e R colonne (width=R, height=N)
     dim3 dimBlockTrans(TILE_DIM, BLOCK_ROWS);
     dim3 dimGridTrans((R + TILE_DIM - 1) / TILE_DIM, (N + TILE_DIM - 1) / TILE_DIM);
-
-    // Lanciamo il kernel: legge da A_original_dev e scrive su A_transposed_dev
-    transposeCoalesced<<<dimGridTrans, dimBlockTrans>>>(A_transposed_dev, A_original_dev, R, N);
-    CUDA_CHECK(cudaGetLastError());
-    
-    // Aspettiamo che la trasposizione sia completata
-    CUDA_CHECK(cudaDeviceSynchronize());
-
-    // OTTIMIZZAZIONE MEMORIA: La matrice originale non ci serve più, la eliminiamo subito!
-    CUDA_CHECK(cudaFree(A_original_dev));
-
-    // --- 4. FASE DI DOMAIN REDUNDANCY (Parallel Reduction) ---
-    // Rileva vincoli già garantiti dai bounds del dominio [l,u]
-    dim3 blockDomain(BLOCK_DIM);  // 1D: BLOCK_DIM thread
-    dim3 gridDomain(N);           // 1D: N blocchi (uno per vincolo)
-
-    DomainRedundancyKernel<<<gridDomain, blockDomain>>>(A_transposed_dev, C_dev, L_dev, U_dev, IsRedundant_dev, N, R);
-    CUDA_CHECK(cudaGetLastError());
-    CUDA_CHECK(cudaDeviceSynchronize());
-
-    // --- 5. FASE DI CALCOLO PRINCIPALE (Pairwise Inequality) ---
+    // Domain redundancy (Parallel Reduction): 1 blocco per vincolo
+    dim3 blockDomain(BLOCK_DIM);
+    dim3 gridDomain(N);
+    // Pairwise: griglia 2D su tutte le coppie (i, j)
     dim3 block1(BLOCK_DIM, BLOCK_DIM);
     dim3 grid1((N + BLOCK_DIM - 1) / BLOCK_DIM, (N + BLOCK_DIM - 1) / BLOCK_DIM);
 
-    // Passiamo al kernel la matrice TRASPOSTA (A_transposed_dev)
+    // --- 4. WARM-UP (NON cronometrato) ---
+    // Un primo passaggio completo porta la GPU a regime (frequenze di boost) e
+    // scalda le cache, così la misura vera non risente del cold start.
+    transposeCoalesced<<<dimGridTrans, dimBlockTrans>>>(A_transposed_dev, A_original_dev, R, N);
+    DomainRedundancyKernel<<<gridDomain, blockDomain>>>(A_transposed_dev, C_dev, L_dev, U_dev, IsRedundant_dev, N, R);
+    InequalityKernelShared<<<grid1, block1>>>(A_transposed_dev, C_dev, L_dev, U_dev, IsRedundant_dev, N, R);
+    CUDA_CHECK(cudaDeviceSynchronize());
+    // Il warm-up ha scritto i flag: li azzeriamo prima della misura vera.
+    CUDA_CHECK(cudaMemset(IsRedundant_dev, 0, N * sizeof(bool)));
+
+    // ===================== MISURA =====================
+    CUDA_CHECK(cudaEventRecord(startAll));
+
+    // --- Tempo dei SOLI kernel (confronto GPU equo, senza overhead host) ---
+    CUDA_CHECK(cudaEventRecord(startK));
+    transposeCoalesced<<<dimGridTrans, dimBlockTrans>>>(A_transposed_dev, A_original_dev, R, N);
+    CUDA_CHECK(cudaGetLastError());
+    DomainRedundancyKernel<<<gridDomain, blockDomain>>>(A_transposed_dev, C_dev, L_dev, U_dev, IsRedundant_dev, N, R);
+    CUDA_CHECK(cudaGetLastError());
     InequalityKernelShared<<<grid1, block1>>>(A_transposed_dev, C_dev, L_dev, U_dev, IsRedundant_dev, N, R);
     CUDA_CHECK(cudaGetLastError());
-    
-    // Assicuriamoci che tutti i thread abbiano finito prima di leggere i risultati
-    CUDA_CHECK(cudaDeviceSynchronize());
+    CUDA_CHECK(cudaEventRecord(stopK));
 
-    // --- 6. RECUPERO RISULTATI DEVICE -> HOST ---
+    // --- Recupero risultati DEVICE -> HOST (incluso nel tempo "end-to-end") ---
     CUDA_CHECK(cudaMemcpy(data.IsRedundant_host, IsRedundant_dev, N * sizeof(bool), cudaMemcpyDeviceToHost));
 
-    // --- 7. PULIZIA FINALE ---
-    CUDA_CHECK(cudaFree(A_transposed_dev)); // Liberiamo la trasposta
+    CUDA_CHECK(cudaEventRecord(stopAll));
+    CUDA_CHECK(cudaEventSynchronize(stopAll));
+
+    // kernel_time = solo i 3 kernel ; total = kernel + copia risultati
+    float kernel_runtime = 0.0f;
+    CUDA_CHECK(cudaEventElapsedTime(&kernel_runtime, startK, stopK));
+    CUDA_CHECK(cudaEventElapsedTime(&total_runtime, startAll, stopAll));
+    data.kernel_time = kernel_runtime;
+    data.elapsed_time = total_runtime;
+
+    // --- 5. PULIZIA FINALE ---
+    CUDA_CHECK(cudaFree(A_original_dev));
+    CUDA_CHECK(cudaFree(A_transposed_dev));
     CUDA_CHECK(cudaFree(C_dev));
     CUDA_CHECK(cudaFree(L_dev));
     CUDA_CHECK(cudaFree(U_dev));
     CUDA_CHECK(cudaFree(IsRedundant_dev));
 
-    // Fermiamo il cronometro
-    CUDA_CHECK(cudaEventRecord(stop));
-    CUDA_CHECK(cudaEventSynchronize(stop));
-    CUDA_CHECK(cudaEventElapsedTime(&total_runtime, start, stop));
-    data.elapsed_time = total_runtime;
-
-    CUDA_CHECK(cudaEventDestroy(start));
-    CUDA_CHECK(cudaEventDestroy(stop));
+    CUDA_CHECK(cudaEventDestroy(startAll));
+    CUDA_CHECK(cudaEventDestroy(stopAll));
+    CUDA_CHECK(cudaEventDestroy(startK));
+    CUDA_CHECK(cudaEventDestroy(stopK));
 
     // Stampa il sommario e libera la memoria sulla CPU
     printSummary(&data);

@@ -149,6 +149,7 @@ void printSummary(const DataContainer* data) {
     printf("\n\n");
 
     printf("Total redundant inequalities: %d / %d\n", redundant_count, data->N);
+    printf("Kernel time (ms): %.3f\n", data->kernel_time);
     printf("Total elapsed time (GPU computation): %.3f ms\n", data->elapsed_time);
     printf("GPU memory usage: %zu B (%d MB)\n", data->memory_usage, (int)(data->memory_usage / (1024 * 1024)));
 }

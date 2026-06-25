@@ -16,12 +16,17 @@ Due modalita':
 Suite con N grandi (regime compute-bound):
      python benchmark.py --machine rtx2060 --benchmark-dir benchmark_large --results-dir results_large
      python benchmark.py --plots --results-dir results_large --plots-dir plots_large
+
+Nota: il binario riporta sia "Kernel time (ms)" (solo kernel, confronto GPU equo)
+sia "Total elapsed time" (kernel + copia risultati). Se disponibile, i grafici
+usano il tempo dei soli kernel.
 """
 
 import os
 import re
 import csv
 import glob
+import math
 import argparse
 import platform
 import statistics
@@ -41,11 +46,13 @@ def parse_output(output):
     m_time = re.search(r"Total elapsed time \(GPU computation\): ([\d.]+) ms", output)
     m_red = re.search(r"Total redundant inequalities: (\d+) / (\d+)", output)
     m_mem = re.search(r"GPU memory usage: (\d+) B", output)
+    m_k = re.search(r"Kernel time \(ms\): ([\d.]+)", output)
     if not (m_nm and m_time and m_red and m_mem):
         return None
     return {
         "N": int(m_nm.group(1)),
         "M": int(m_nm.group(2)),
+        "Kernel_ms": float(m_k.group(1)) if m_k else float("nan"),
         "Time_ms": float(m_time.group(1)),
         "Redundant": int(m_red.group(1)),
         "Total": int(m_red.group(2)),
@@ -67,7 +74,7 @@ def run_benchmarks(machine, binary, benchmark_dir, results_dir, repeats):
     rows = []
     for f in files:
         path = os.path.join(benchmark_dir, f)
-        times, parsed = [], None
+        ktimes, ttimes, parsed = [], [], None
         for _ in range(repeats):
             res = subprocess.run([binary, path], capture_output=True, text=True)
             p = parse_output(res.stdout)
@@ -75,15 +82,19 @@ def run_benchmarks(machine, binary, benchmark_dir, results_dir, repeats):
                 print("  [WARN] parsing fallito per", f)
                 break
             parsed = p
-            times.append(p["Time_ms"])
-        if parsed is None or not times:
+            ttimes.append(p["Time_ms"])
+            if not math.isnan(p["Kernel_ms"]):
+                ktimes.append(p["Kernel_ms"])
+        if parsed is None or not ttimes:
             continue
-        parsed["Time_ms"] = statistics.median(times)
+        parsed["Time_ms"] = statistics.median(ttimes)
+        parsed["Kernel_ms"] = statistics.median(ktimes) if ktimes else float("nan")
         parsed["Machine"] = machine
         rows.append(parsed)
-        print("  %s: N=%d M=%d -> %.3f ms" % (f, parsed["N"], parsed["M"], parsed["Time_ms"]))
+        print("  %s: N=%d M=%d -> kernel=%.3f ms, total=%.3f ms"
+              % (f, parsed["N"], parsed["M"], parsed["Kernel_ms"], parsed["Time_ms"]))
 
-    cols = ["Machine", "N", "M", "Time_ms", "Redundant", "Total", "Memory_Bytes"]
+    cols = ["Machine", "N", "M", "Kernel_ms", "Time_ms", "Redundant", "Total", "Memory_Bytes"]
     out_csv = os.path.join(results_dir, "benchmark_%s.csv" % machine)
     with open(out_csv, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=cols)
@@ -110,22 +121,29 @@ def make_plots(results_dir, plots_dir):
     df["Memory_MB"] = df["Memory_Bytes"] / (1024 * 1024)
     df = df.sort_values(["Machine", "M", "N"]).reset_index(drop=True)
 
+    # Metrica: tempo dei SOLI kernel se disponibile, altrimenti tempo totale
+    if "Kernel_ms" in df.columns and df["Kernel_ms"].notna().any():
+        metric, ylabel = "Kernel_ms", "Tempo kernel (ms)"
+    else:
+        metric, ylabel = "Time_ms", "Tempo totale (ms)"
+    print("Metrica usata per i grafici:", metric)
+
     # Grafico 1: tempi per macchina (log-log: pendenza ~2 mostra l'O(N^2))
-    g = sns.relplot(data=df, x="N", y="Time_ms", hue="Machine", col="M", col_wrap=2,
+    g = sns.relplot(data=df, x="N", y=metric, hue="Machine", col="M", col_wrap=2,
                     kind="line", marker="o", linewidth=2, height=4, aspect=1.3,
                     facet_kws={"sharey": False})
     for ax in g.axes.flat:
         ax.set_xscale("log", base=2)
         ax.set_yscale("log")
-    g.set_axis_labels("Numero di disequazioni (N)", "Tempo (ms)")
+    g.set_axis_labels("Numero di disequazioni (N)", ylabel)
     g.set_titles("M = {col_name} variabili")
-    g.fig.suptitle("Tempi di esecuzione GPU per macchina (log-log)", y=1.03, fontsize=15)
+    g.fig.suptitle("Tempi GPU per macchina (log-log)", y=1.03, fontsize=15)
     g.savefig(os.path.join(plots_dir, "confronto_tempi_macchine.png"), dpi=300, bbox_inches="tight")
     plt.close(g.fig)
 
     # Grafico 2: speedup vs GPU piu' lenta
-    df["Time_slowest"] = df.groupby(["N", "M"])["Time_ms"].transform("max")
-    df["Speedup"] = df["Time_slowest"] / df["Time_ms"]
+    df["Slowest"] = df.groupby(["N", "M"])[metric].transform("max")
+    df["Speedup"] = df["Slowest"] / df[metric]
     g = sns.relplot(data=df, x="N", y="Speedup", hue="Machine", col="M", col_wrap=2,
                     kind="line", marker="o", linewidth=2, height=4, aspect=1.3)
     g.set_axis_labels("Numero di disequazioni (N)", "Speedup (vs GPU piu lenta)")
@@ -156,11 +174,12 @@ def make_plots(results_dir, plots_dir):
     plt.savefig(os.path.join(plots_dir, "memoria_vs_N.png"), dpi=300, bbox_inches="tight")
     plt.close()
 
-    pivot = df.pivot_table(index=["M", "N"], columns="Machine", values="Time_ms").round(3)
+    # Tabella riassuntiva + LaTeX (sulla metrica scelta)
+    pivot = df.pivot_table(index=["M", "N"], columns="Machine", values=metric).round(3)
     pivot.to_csv(os.path.join(results_dir, "summary_times_ms.csv"))
     with open(os.path.join(results_dir, "tabella_tempi.tex"), "w") as fh:
         fh.write(pivot.to_latex(na_rep="-",
-                                caption="Tempi di esecuzione (ms) per configurazione hardware.",
+                                caption="Tempi di esecuzione (ms, %s) per configurazione hardware." % metric,
                                 label="tab:tempi"))
     print("Grafici in %s/ ; tabella in %s/tabella_tempi.tex" % (plots_dir, results_dir))
 
@@ -173,7 +192,7 @@ def main():
     ap.add_argument("--benchmark-dir", default="benchmark", help="Cartella con i system_*.txt.")
     ap.add_argument("--results-dir", default="results", help="Cartella dei CSV dei risultati.")
     ap.add_argument("--plots-dir", default="plots", help="Cartella di output dei grafici.")
-    ap.add_argument("--repeats", type=int, default=3, help="Ripetizioni per file (mediana).")
+    ap.add_argument("--repeats", type=int, default=5, help="Ripetizioni per file (mediana). Default 5.")
     args = ap.parse_args()
 
     if args.plots:

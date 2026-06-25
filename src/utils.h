@@ -11,7 +11,8 @@ typedef struct {
     float* L_host;              // Lower bounds vector
     float* U_host;              // Upper bounds vector
     bool* IsRedundant_host;     // Redundancy flags
-    float elapsed_time;
+    float elapsed_time;         // Tempo end-to-end GPU (kernel + copia risultati) in ms
+    float kernel_time;          // Tempo dei soli kernel (warm) in ms
     size_t memory_usage;     // GPU memory usage in bytes
 } DataContainer;
 
