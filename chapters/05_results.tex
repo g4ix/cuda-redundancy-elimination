@@ -118,10 +118,72 @@ Cache & 3 MiB (Cache L2) & 32 MiB (Cache L3) \\ \hline
 \label{tab:macchina4}
 \end{table}
 
+\subsection{Metodologia di misura}
+
+La definizione di una metodologia di misura affidabile non è stata immediata: è il
+risultato di alcune iterazioni, in cui le prime scelte si sono rivelate inadatte a
+mettere in evidenza il comportamento dell'algoritmo. Riportiamo il percorso seguito
+perché le decisioni finali si comprendono solo alla luce dei problemi che le hanno motivate.
+
+\paragraph{Primo approccio e suo limite}
+Inizialmente i tempi sono stati raccolti su una suite di sistemi di dimensioni contenute
+($N$ da $16$ a $512$), misurando il tempo \emph{end-to-end} dell'intera fase su GPU, ovvero
+comprensivo di allocazioni, trasferimenti host--device, esecuzione dei kernel e
+deallocazioni. I risultati si sono però rivelati di difficile interpretazione: al crescere
+di $N$ i tempi rimanevano quasi piatti, le diverse GPU risultavano sostanzialmente
+indistinguibili e in alcuni casi l'ordinamento era addirittura controintuitivo (una scheda
+meno potente appariva più veloce di una più potente). Comparivano inoltre valori anomali
+isolati, non riproducibili.
+
+\paragraph{Diagnosi}
+L'analisi di questi dati ha mostrato che il problema era duplice. Da un lato, su istanze così
+piccole il carico di lavoro è troppo ridotto: il tempo è dominato da \emph{costi fissi}
+(inizializzazione del contesto CUDA, allocazioni, trasferimenti sul bus PCIe, latenza di
+lancio dei kernel e sincronizzazioni) che dipendono dalla CPU, dal driver e dal bus, e non
+dalla potenza di calcolo della GPU. In questo regime, detto \emph{overhead-bound}, la GPU
+non viene mai realmente sfruttata. Dall'altro lato, la metrica scelta (tempo end-to-end)
+includeva proprio quell'overhead, mescolando il costo dell'hardware host con quello del
+calcolo. I valori anomali erano invece riconducibili al \emph{cold start}: la prima
+esecuzione paga l'inizializzazione del contesto e parte con la GPU a frequenze ridotte.
+
+\paragraph{Soluzione adottata}
+Per ottenere un confronto significativo abbiamo introdotto due correzioni complementari:
+\begin{itemize}
+    \item \textbf{una seconda suite di dataset con $N$ grandi} ($1024, 2048, 4096, 8192, 16384$),
+    che porta l'algoritmo nel regime \emph{compute-bound}, in cui il costo $O(N^2)$ del
+    confronto a coppie domina sull'overhead e diventa quindi osservabile;
+    \item \textbf{la misura del tempo dei soli kernel}: tramite eventi CUDA
+    (\texttt{cudaEvent}) cronometriamo esclusivamente l'esecuzione dei tre kernel,
+    escludendo allocazioni e trasferimenti. A questa si aggiungono un \emph{warm-up}
+    (un primo passaggio non cronometrato che porta la GPU a regime di frequenza e scalda le
+    cache), l'inizializzazione del contesto CUDA effettuata \emph{fuori} dalla misura, e la
+    ripetizione di ogni misura con conservazione della \emph{mediana} per ridurre il rumore.
+\end{itemize}
+Il binario riporta entrambe le quantità: il \emph{tempo dei soli kernel}, usato come metrica
+principale per il confronto fra GPU perché indipendente dall'host, e il \emph{tempo
+end-to-end} (kernel più copia dei risultati), riportato come riferimento. Con queste scelte
+l'ordinamento delle schede diventa stabile e coerente con la loro potenza di calcolo, e la
+crescita quadratica $O(N^2)$ emerge chiaramente.
+
+\subsection{Occupazione di memoria}
+
+Per l'occupazione di memoria riportiamo il \emph{footprint} dei dati calcolato analiticamente,
+cioè la somma delle allocazioni effettuate dall'algoritmo (dominata dalle due matrici $A$ e
+$A^T$, quindi $O(N\cdot R)$), e \emph{non} la memoria realmente occupata sul dispositivo
+letta a runtime con \texttt{cudaMemGetInfo}. Quest'ultima sarebbe infatti un dato poco
+significativo: è dominata dall'overhead del contesto CUDA (centinaia di MB riservati dal
+driver indipendentemente da $N$, che maschererebbero completamente i pochi MB dei dati), è
+influenzata da tutto ciò che usa la GPU nello stesso momento (desktop e altre applicazioni,
+in particolare sui portatili in cui anche lo schermo è gestito dalla stessa scheda) e risulta
+quindi rumorosa e dipendente dalla macchina. Il footprint calcolato è invece esatto,
+riproducibile e identico su tutte le configurazioni. Il dato conferma che la memoria cresce
+linearmente con $N$ e resta trascurabile (il picco, a $N=16384$ e $M=3$, è di circa
+$0{,}45$~MB): lo spazio non costituisce mai un vincolo, a differenza del tempo $O(N^2)$.
+
 \subsection{Analisi dei risultati}
 
 % DA COMPLETARE dopo l'esecuzione dei benchmark sulle quattro macchine:
-% - grafici dei tempi di esecuzione al crescere di N (e M) per ciascuna macchina;
-% - tabella dei tempi con colonne: N, M, Elapsed Time [ms], Max Memory Usage [B (MB)];
-% - estratto del profiling (nsys) sul caso più grande disponibile;
-% - confronto/speedup tra le quattro configurazioni hardware.
+% - grafico dei tempi (solo kernel) vs N in scala log-log per ciascuna macchina;
+% - tabella dei tempi (results_large/tabella_tempi.tex);
+% - grafico dello speedup rispetto alla GPU più lenta;
+% - commento su regime overhead-bound (N piccoli) vs compute-bound (N grandi).
