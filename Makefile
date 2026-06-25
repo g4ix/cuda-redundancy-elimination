@@ -60,7 +60,6 @@ $(OUTPUT_DIR)/%_out.txt: $(TEST_DIR)/%.txt $(TARGET) | $(OUTPUT_DIR)
 	-@./$(TARGET) $< > $@
 
 # Profile target using nsys
-# NB: il binario accetta UN SOLO argomento (il file di input), quindi passiamo solo $$f.
 profile: $(TARGET) $(BENCHMARK_FILES)
 	rm -f *.nsys-rep *.sqlite
 	-@for f in $(BENCHMARK_FILES); do \
