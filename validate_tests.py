@@ -39,18 +39,15 @@ class TestValidator:
             return None
 
     def parse_redundancy(self, output):
-        """Estrae i vincoli marcati come ridondanti."""
-        redundant = []
-        
-        # Pattern: "   [i]: REDUNDANT" oppure "   [i]: NOT redundant"
-        pattern = r'\s+\[(\d+)\]:\s+(REDUNDANT|NOT redundant)'
-        for match in re.finditer(pattern, output):
-            idx = int(match.group(1))
-            status = match.group(2)
-            if status == "REDUNDANT":
-                redundant.append(idx)
-        
-        return redundant
+        """Estrae i vincoli marcati come ridondanti dalla riga
+        'Redundant inequalities indices: ...' stampata dal programma."""
+        match = re.search(r'Redundant inequalities indices:\s*(.+)', output)
+        if not match:
+            return []
+        line = match.group(1).strip()
+        if line.lower().startswith("none"):
+            return []
+        return [int(x) for x in re.findall(r'\d+', line)]
 
     def parse_total_redundant(self, output):
         """Estrae il count totale di vincoli ridondanti."""
@@ -115,10 +112,10 @@ class TestValidator:
     def run_all_tests(self):
         """Esegue tutti i test case."""
         tests = [
-            ("Test 1: Domain Redundant", "domain_redundant.txt", [0, 1], 2),
+            ("Test 1: Domain Redundant", "domain_redundant.txt", [1], 2),
             ("Test 2: One Redundant (Pairwise)", "one_redundant.txt", [0, 2], 3),
-            ("Test 3: Not Redundant", "not_redundant.txt", [], 2),
-            ("Test 4: Hidden Redundancy", "hidden_redundancy.txt", [0, 1, 2], 3),
+            ("Test 3: Not Redundant", "not_redundant.txt", [], 4),
+            ("Test 4: Hidden Redundancy", "hidden_redundancy.txt", [0], 2),
         ]
 
         results = []

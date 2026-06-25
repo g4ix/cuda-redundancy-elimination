@@ -4,11 +4,14 @@
 
 BINARY="./redundancy_checker"
 TEST_DIR="test"
+OUT_DIR="out"
 
 if [ ! -f "$BINARY" ]; then
     echo "Error: $BINARY not found. Please compile first with: make"
     exit 1
 fi
+
+mkdir -p "$OUT_DIR"
 
 echo ""
 echo "============================================================"
@@ -19,29 +22,29 @@ echo ""
 # Test 1: Domain Redundant
 echo "Test 1: domain_redundant.txt"
 echo "============================================================"
-$BINARY $TEST_DIR/domain_redundant.txt | tee test1_output.txt
+$BINARY $TEST_DIR/domain_redundant.txt | tee "$OUT_DIR/domain_redundant_out.txt"
 echo ""
 
 # Test 2: One Redundant
 echo "Test 2: one_redundant.txt"
 echo "============================================================"
-$BINARY $TEST_DIR/one_redundant.txt | tee test2_output.txt
+$BINARY $TEST_DIR/one_redundant.txt | tee "$OUT_DIR/one_redundant_out.txt"
 echo ""
 
 # Test 3: Not Redundant
 echo "Test 3: not_redundant.txt"
 echo "============================================================"
-$BINARY $TEST_DIR/not_redundant.txt | tee test3_output.txt
+$BINARY $TEST_DIR/not_redundant.txt | tee "$OUT_DIR/not_redundant_out.txt"
 echo ""
 
 # Test 4: Hidden Redundancy
 echo "Test 4: hidden_redundancy.txt"
 echo "============================================================"
-$BINARY $TEST_DIR/hidden_redundancy.txt | tee test4_output.txt
+$BINARY $TEST_DIR/hidden_redundancy.txt | tee "$OUT_DIR/hidden_redundancy_out.txt"
 echo ""
 
 echo "============================================================"
-echo "All test outputs saved to test*_output.txt"
+echo "All test outputs saved to $OUT_DIR/"
 echo "============================================================"
 
 # Run Python validation if available
