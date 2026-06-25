@@ -3,5 +3,15 @@ src/main
 *.o
 out
 redundancy_checker
+redundancy_checker.exe
 build
 *.obj
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Profiling (nsys)
+*.nsys-rep
+*.sqlite
