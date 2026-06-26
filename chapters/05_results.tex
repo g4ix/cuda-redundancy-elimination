@@ -250,7 +250,7 @@ Il primo segnale di questo cambio di marcia si vede chiaramente nel grafico dei 
 
 I valori numerici corrispondenti (tempo dei soli kernel, in millisecondi) sono riportati in Tabella~\ref{tab:tempi}.
 
-\input{results_large/tabella_tempi.tex}
+\input{tabella_tempi.tex}
 
 \paragraph{Lo speedup reale tra le schede}
 I grafici dello speedup (Figure~\ref{fig:speedup_stress} e \ref{fig:speedup_medio_stress}) mostrano ora il \emph{vero} rapporto di forza tra i chip: la RTX 2060 è circa $3\times$ più veloce della baseline (GTX 1650 Max-Q), con GTX 1660 Super e MX450 in posizione intermedia. È istruttivo confrontare questo valore con quello della suite ridotta: lì lo speedup medio era addirittura un po' più alto ($\approx 4\times$), ma era un dato fuorviante, gonfiato dalle differenze di overhead tra gli host e non dalla potenza delle GPU. Qui, misurando il solo tempo dei kernel a pieno carico, il distacco riflette finalmente la reale capacità di calcolo, depurata dai costi fissi di avvio. Non è quindi la RTX 2060 ad aver ``rallentato'': è la misura ad essere diventata corretta.
