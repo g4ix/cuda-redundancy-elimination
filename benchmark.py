@@ -10,16 +10,17 @@ Due modalita':
 
   2) Grafici di confronto (UNA volta, dopo aver raccolto i CSV):
          python benchmark.py --plots
-     Legge <results-dir>/benchmark_*.csv -> grafici in <plots-dir>/ e tabella LaTeX.
+     Legge <results-dir>/benchmark_*.csv -> grafici in <plots-dir>/ + tabella LaTeX.
      (richiede pandas, matplotlib, seaborn)
 
-Suite con N grandi (regime compute-bound):
-     python benchmark.py --machine rtx2060 --benchmark-dir benchmark_large --results-dir results_large
-     python benchmark.py --plots --results-dir results_large --plots-dir plots_large
+Metrica dei grafici (--metric):
+  auto   : usa il tempo kernel se presente, altrimenti il tempo totale (default)
+  kernel : forza il tempo dei soli kernel (consigliato per la suite GRANDE, compute-bound)
+  total  : forza il tempo end-to-end (consigliato per la suite PICCOLA, overhead-bound)
 
-Nota: il binario riporta sia "Kernel time (ms)" (solo kernel, confronto GPU equo)
-sia "Total elapsed time" (kernel + copia risultati). Se disponibile, i grafici
-usano il tempo dei soli kernel.
+Esempi:
+  Suite GRANDE:  python benchmark.py --plots --results-dir results_large --plots-dir plots_large --metric kernel
+  Suite PICCOLA: python benchmark.py --plots --results-dir results       --plots-dir plots       --metric total
 """
 
 import os
@@ -104,7 +105,38 @@ def run_benchmarks(machine, binary, benchmark_dir, results_dir, repeats):
     print("\nSalvato:", out_csv, "(%d righe)" % len(rows))
 
 
-def make_plots(results_dir, plots_dir):
+def _choose_metric(df, metric_choice):
+    import pandas as pd
+    def usable(col):
+        return col in df.columns and df[col].notna().any()
+    if metric_choice == "kernel" and usable("Kernel_ms"):
+        return "Kernel_ms", "Tempo kernel (ms)"
+    if metric_choice == "total" and usable("Time_ms"):
+        return "Time_ms", "Tempo totale (ms)"
+    # auto / fallback
+    if usable("Kernel_ms"):
+        return "Kernel_ms", "Tempo kernel (ms)"
+    return "Time_ms", "Tempo totale (ms)"
+
+
+def _write_latex_table(pivot, path, metric):
+    import pandas as pd
+    machines = list(pivot.columns)
+    with open(path, "w") as fh:
+        fh.write("\\begin{table}[htbp]\n\\centering\n")
+        fh.write("\\begin{tabular}{c c %s}\n\\hline\n" % " ".join(["r"] * len(machines)))
+        fh.write("M & N & %s \\\\\n\\hline\n" % " & ".join(machines))
+        for idx, row in pivot.iterrows():
+            m, n = idx
+            vals = " & ".join(("%.3f" % row[c]) if pd.notna(row[c]) else "-" for c in machines)
+            fh.write("%s & %s & %s \\\\\n" % (m, n, vals))
+        fh.write("\\hline\n\\end{tabular}\n")
+        label = {"Kernel_ms": "tempo kernel", "Time_ms": "tempo totale"}.get(metric, metric)
+        fh.write("\\caption{Tempi di esecuzione (ms, %s) per configurazione hardware.}\n" % label)
+        fh.write("\\label{tab:tempi}\n\\end{table}\n")
+
+
+def make_plots(results_dir, plots_dir, metric_choice="auto"):
     import pandas as pd
     import matplotlib.pyplot as plt
     import seaborn as sns
@@ -121,11 +153,7 @@ def make_plots(results_dir, plots_dir):
     df["Memory_MB"] = df["Memory_Bytes"] / (1024 * 1024)
     df = df.sort_values(["Machine", "M", "N"]).reset_index(drop=True)
 
-    # Metrica: tempo dei SOLI kernel se disponibile, altrimenti tempo totale
-    if "Kernel_ms" in df.columns and df["Kernel_ms"].notna().any():
-        metric, ylabel = "Kernel_ms", "Tempo kernel (ms)"
-    else:
-        metric, ylabel = "Time_ms", "Tempo totale (ms)"
+    metric, ylabel = _choose_metric(df, metric_choice)
     print("Metrica usata per i grafici:", metric)
 
     # Grafico 1: tempi per macchina (log-log: pendenza ~2 mostra l'O(N^2))
@@ -174,11 +202,20 @@ def make_plots(results_dir, plots_dir):
     plt.savefig(os.path.join(plots_dir, "memoria_vs_N.png"), dpi=300, bbox_inches="tight")
     plt.close()
 
+    # Tabella riassuntiva (CSV) + tabella LaTeX (senza dipendenze extra)
+    pivot = df.pivot_table(index=["M", "N"], columns="Machine", values=metric).round(3)
+    pivot.to_csv(os.path.join(results_dir, "summary_times_ms.csv"))
+    _write_latex_table(pivot, os.path.join(results_dir, "tabella_tempi.tex"), metric)
+    print("Grafici in %s/ ; tabella in %s/tabella_tempi.tex (metrica: %s)"
+          % (plots_dir, results_dir, metric))
+
 
 def main():
     ap = argparse.ArgumentParser(description="Benchmark redundancy_checker e confronto tra macchine.")
     ap.add_argument("--machine", help="Nome macchina corrente (es. rtx2060). Avvia la raccolta dati.")
     ap.add_argument("--plots", action="store_true", help="Genera i grafici dai CSV in --results-dir.")
+    ap.add_argument("--metric", choices=["auto", "kernel", "total"], default="auto",
+                    help="Metrica dei grafici: kernel (suite grande), total (suite piccola), auto (default).")
     ap.add_argument("--binary", default=None, help="Path al binario (default: auto).")
     ap.add_argument("--benchmark-dir", default="benchmark", help="Cartella con i system_*.txt.")
     ap.add_argument("--results-dir", default="results", help="Cartella dei CSV dei risultati.")
@@ -187,7 +224,7 @@ def main():
     args = ap.parse_args()
 
     if args.plots:
-        make_plots(args.results_dir, args.plots_dir)
+        make_plots(args.results_dir, args.plots_dir, args.metric)
     elif args.machine:
         binary = args.binary or find_binary()
         print("Macchina: %s | Binario: %s | Input: %s" % (args.machine, binary, args.benchmark_dir))

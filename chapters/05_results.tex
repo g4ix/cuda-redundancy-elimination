@@ -182,12 +182,6 @@ $0{,}45$~MB): lo spazio non costituisce mai un vincolo, a differenza del tempo $
 
 \subsection{Analisi dei risultati}
 
-% DA COMPLETARE dopo l'esecuzione dei benchmark sulle quattro macchine:
-% - grafico dei tempi (solo kernel) vs N in scala log-log per ciascuna macchina;
-% - tabella dei tempi (results_large/tabella_tempi.tex);
-% - grafico dello speedup rispetto alla GPU più lenta;
-% - commento su regime overhead-bound (N piccoli) vs compute-bound (N grandi).
-
 Questa sezione analizza il comportamento dell'algoritmo parallelo per la rimozione delle disequazioni ridondanti al variare della dimensione del problema, definita dal numero di variabili $M$ e di disequazioni $N$. I test sono stati eseguiti su quattro diverse architetture hardware per confrontarne le prestazioni. 
 
 Per capire davvero come si comporta l'algoritmo, abbiamo diviso i benchmark in due fasi:
@@ -233,7 +227,7 @@ Se il grafico precedente entrava nel dettaglio, la Figura~\ref{fig:speedup_medio
 \end{figure}
 
 \paragraph{Validazione dell'occupazione di memoria}
-Infine, il grafico sull'allocazione della memoria (Figura~\ref{fig:memoria_vs_N}) è utile per verificare nella pratica la complessità spaziale teorica del nostro algoritmo. Come ci si aspettava, la crescita è perfettamente lineare, confermando un'occupazione proporzionale a $\mathcal{O}(N \cdot M)$. Il dato più interessante, però, riguarda i valori assoluti: anche nel caso peggiore, il consumo di memoria non supera i $0.022\,\text{MB}$ ($22.5\,\text{KB}$). Questo significa che l'intero dataset è talmente piccolo da poter stare comodamente nella memoria condivisa (\textit{Shared Memory}) di un singolo multiprocessore. 
+Infine, il grafico sull'allocazione della memoria (Figura~\ref{fig:memoria_vs_N}) è utile per verificare nella pratica la complessità spaziale teorica del nostro algoritmo. Come ci si aspettava, la crescita è perfettamente lineare, confermando un'occupazione proporzionale a $\mathcal{O}(N \cdot M)$. Il dato più rilevante sono i valori assoluti: anche nel caso peggiore della suite ridotta il consumo non supera i $22{,}5\,\text{KB}$, del tutto trascurabile rispetto ai GB di VRAM disponibili. Va precisato che questi dati risiedono \emph{sempre} nella memoria globale del dispositivo: la memoria condivisa (\textit{shared memory}) non ospita l'intero dataset, ma soltanto le piccole \textit{tile} usate dai kernel, il cui ingombro non dipende da $N$. Il footprint ridotto, quindi, non è la ragione dei tempi bassi a questa scala: come visto, qui il tempo è dominato dall'overhead, non dall'occupazione di memoria.
 
 \begin{figure}[htbp]
     \centering
@@ -272,12 +266,12 @@ Passando ai grafici dello speedup (Figure~\ref{fig:speedup_stress} e \ref{fig:sp
      \label{fig:speedup_medio_stress}
  \end{figure}
 
-\paragraph{Il superamento della Shared Memory}
-Infine, il grafico sulla memoria (Figura~\ref{fig:memoria_stress}) ci rivela un dettaglio architettonico fondamentale. Arrivando a 16384 disequazioni con $M = 3$, il nostro dataset raggiunge un peso di circa $450\,\text{KB}$. Questo significa che abbiamo ampiamente sfondato il limite fisico della memoria condivisa (\textit{Shared Memory}) di un singolo multiprocessore, che di solito si ferma a $48\,\text{KB}$ o $64\,\text{KB}$. Di conseguenza, in questo scenario di stress, l'algoritmo non può più tenere tutto in cache veloce ed è costretto ad appoggiarsi alla \textit{Global Memory}, esponendosi inevitabilmente alle latenze del bus.
+\paragraph{Occupazione di memoria nello stress test}
+Infine, il grafico sulla memoria (Figura~\ref{fig:memoria_stress}) conferma la stessa crescita lineare anche alle alte cardinalità: a $N = 16384$ con $M = 3$ il dataset raggiunge circa $450\,\text{KB}$. Resta comunque un valore trascurabile rispetto alla VRAM delle schede (diversi GB), per cui lo spazio non costituisce mai un fattore limitante. È importante sottolineare che queste matrici risiedono \emph{sempre} nella memoria globale, sia con $N$ piccoli sia con $N$ grandi: non esiste alcuna transizione dalla memoria condivisa a quella globale al crescere di $N$, poiché la \textit{shared memory} è impiegata unicamente per le \textit{tile} interne ai kernel. Il rallentamento osservato in questo regime non dipende quindi da un cambio di livello di memoria, ma dal costo computazionale $O(N^2)$ del confronto a coppie, che a queste dimensioni domina il tempo di esecuzione.
 
 \begin{figure}[htbp]
      \centering
      \includegraphics[width=0.8\textwidth]{plots_large/memoria_vs_N.png}
-     \caption{Occupazione della memoria GPU negli stress test. Si evidenzia il superamento dei limiti della memoria condivisa.}
+     \caption{Occupazione della memoria GPU negli stress test: crescita lineare in $N$, trascurabile rispetto alla VRAM.}
      \label{fig:memoria_stress}
 \end{figure}
