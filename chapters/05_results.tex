@@ -149,10 +149,10 @@ esecuzione paga l'inizializzazione del contesto e parte con la GPU a frequenze r
 \paragraph{Soluzione adottata}
 Per ottenere un confronto significativo abbiamo introdotto due correzioni complementari:
 \begin{itemize}
-    \item \textbf{una seconda suite di dataset con $N$ grandi} ($1024, 2048, 4096, 8192, 16384$),
+    \item \textbf{Una seconda suite di dataset con $N$ grandi} ($1024, 2048, 4096, 8192, 16384$),
     che porta l'algoritmo nel regime \emph{compute-bound}, in cui il costo $O(N^2)$ del
     confronto a coppie domina sull'overhead e diventa quindi osservabile;
-    \item \textbf{la misura del tempo dei soli kernel}: tramite eventi CUDA
+    \item \textbf{La misura del tempo dei soli kernel}: tramite eventi CUDA
     (\texttt{cudaEvent}) cronometriamo esclusivamente l'esecuzione dei tre kernel,
     escludendo allocazioni e trasferimenti. A questa si aggiungono un \emph{warm-up}
     (un primo passaggio non cronometrato che porta la GPU a regime di frequenza e scalda le
@@ -187,3 +187,97 @@ $0{,}45$~MB): lo spazio non costituisce mai un vincolo, a differenza del tempo $
 % - tabella dei tempi (results_large/tabella_tempi.tex);
 % - grafico dello speedup rispetto alla GPU più lenta;
 % - commento su regime overhead-bound (N piccoli) vs compute-bound (N grandi).
+
+Questa sezione analizza il comportamento dell'algoritmo parallelo per la rimozione delle disequazioni ridondanti al variare della dimensione del problema, definita dal numero di variabili $M$ e di disequazioni $N$. I test sono stati eseguiti su quattro diverse architetture hardware per confrontarne le prestazioni. 
+
+Per capire davvero come si comporta l'algoritmo, abbiamo diviso i benchmark in due fasi:
+
+\begin{itemize}
+    \item \textbf{Test su piccola scala:} in una prima fase, abbiamo mantenuto il problema su dimensioni ridotte, fermandoci a un massimo di 512 disequazioni ($N$) e lavorando con un numero di variabili ($M$) compreso tra 2 e 5. 
+    
+    \item \textbf{Stress test:} una volta analizzato il comportamento di base, siamo passati a test decisamente più pesanti. Abbiamo spinto le disequazioni fino a $N = 16384$ (mantenendo $M = 3$) per far emergere i veri colli di bottiglia dell'hardware. 
+\end{itemize}
+
+Di seguito vengono discussi i risultati principali emersi dai benchmark.
+
+\subsubsection{Test su piccola scala}
+
+\paragraph{Analisi dei tempi di esecuzione}
+Il grafico di Figura~\ref{fig:tempi_kernel} è utile per inquadrare le condizioni operative dell'hardware. Utilizzando una scala log-log, si nota subito che i tempi del kernel rimangono pressoché costanti per tutte le macchine nell'intervallo $N \in [2^4, 2^9]$. Questo indica che, con queste dimensioni del problema, le GPU sono ampiamente sottoutilizzate. I tempi misurati, infatti, non dipendono tanto dalla potenza di calcolo pura, ma sono dominati dall'overhead di lancio del kernel e dalle latenze del bus. È interessante notare il comportamento della MX450: pur essendo meno potente della GTX 1660 Super sulla carta, registra tempi inferiori. Questo conferma che, con carichi di lavoro così bassi, l'efficienza dei driver e i tempi di inizializzazione pesano molto di più del numero effettivo di CUDA core.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.8\textwidth]{plots/confronto_tempi_macchine.png}
+    \caption{Tempi di esecuzione del kernel (in millisecondi) su scala log-log al variare di $N$, partizionati per numero di variabili $M$.}
+    \label{fig:tempi_kernel}
+\end{figure}
+
+\paragraph{Dinamica dello speedup relativo}
+Osservando lo speedup relativo separato per numero di variabili $M$ (Figura~\ref{fig:speedup_relativo}), possiamo capire meglio come reagiscono le diverse schede all'aumentare del carico. Come prevedibile, la RTX 2060 domina nettamente sulle altre. Tuttavia, si nota che il suo vantaggio tende a calare leggermente man mano che ci si avvicina a $N = 512$. Questo è un comportamento del tutto fisiologico: aumentando la mole di lavoro, anche la GPU usata come baseline (GTX 1650 Max-Q) inizia a sfruttare meglio i propri multiprocessori. Così facendo ammortizza i costi fissi iniziali e riduce un po' il distacco, anche se le sue prestazioni rimangono comunque di un altro ordine di grandezza.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=1\textwidth]{plots/confronto_speedup_macchine.png}
+    \caption{Speedup relativo rispetto alla GPU baseline (GTX 1650 Max-Q) in funzione del numero di disequazioni $N$.}
+    \label{fig:speedup_relativo}
+\end{figure}
+
+\paragraph{Sintesi delle prestazioni medie}
+Se il grafico precedente entrava nel dettaglio, la Figura~\ref{fig:speedup_medio} offre una sintesi visiva molto più immediata. Il diagramma a barre riassume le prestazioni medie delle varie macchine su tutti i test eseguiti. Emerge chiaramente la superiorità della RTX 2060, che raggiunge uno speedup medio di circa $420\times$ rispetto alla baseline.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.8\textwidth]{plots/speedup_medio.png}
+    \caption{Speedup medio globale di ciascuna architettura hardware rispetto alla baseline.}
+    \label{fig:speedup_medio}
+\end{figure}
+
+\paragraph{Validazione dell'occupazione di memoria}
+Infine, il grafico sull'allocazione della memoria (Figura~\ref{fig:memoria_vs_N}) è utile per verificare nella pratica la complessità spaziale teorica del nostro algoritmo. Come ci si aspettava, la crescita è perfettamente lineare, confermando un'occupazione proporzionale a $\mathcal{O}(N \cdot M)$. Il dato più interessante, però, riguarda i valori assoluti: anche nel caso peggiore, il consumo di memoria non supera i $0.022\,\text{MB}$ ($22.5\,\text{KB}$). Questo significa che l'intero dataset è talmente piccolo da poter stare comodamente nella memoria condivisa (\textit{Shared Memory}) di un singolo multiprocessore. 
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.8\textwidth]{plots/memoria_vs_N.png}
+    \caption{Occupazione della memoria GPU (in MB) in funzione del numero di disequazioni $N$, parametrata per $M$.}
+    \label{fig:memoria_vs_N}
+\end{figure}
+
+\subsubsection{Stress test}
+
+\paragraph{Analisi dei tempi di esecuzione}
+Il primo segnale di questo cambio di marcia si vede chiaramente nel grafico dei tempi (Figura~\ref{fig:tempi_stress}). Le curve, in scala log-log, non sono più piatte: ora salgono in modo netto. Questo ci conferma che il tempo di esecuzione dipende finalmente dai calcoli effettivi, mentre i tempi morti di avvio del kernel sono diventati ininfluenti. 
+Inoltre, le gerarchie hardware tornano a essere quelle che ci si aspetta leggendo le specifiche tecniche. La GTX 1660 Super, che nei test piccoli sembrava in difficoltà rispetto alla MX450, qui invece riesce a performare bene.
+
+\begin{figure}[htbp]
+     \centering
+     \includegraphics[width=0.8\textwidth]{plots_large/confronto_tempi_macchine.png}
+     \caption{Tempi di esecuzione del kernel (scala log-log) per gli stress test con N fino a 16384.}
+     \label{fig:tempi_stress}
+\end{figure}
+
+\paragraph{Il ridimensionamento dello speedup}
+Passando ai grafici dello speedup (Figure~\ref{fig:speedup_stress} e \ref{fig:speedup_medio_stress}), notiamo un crollo del vantaggio della RTX 2060, che passa dall'enorme $420\times$ precedente a un più realistico $3\times$. Può sembrare controintuitivo, ma è tecnicamente ineccepibile: non è la RTX 2060 ad aver rallentato, ma è la scheda usata come baseline (la GTX 1650 Max-Q) ad aver finalmente saturato i propri multiprocessori. Nei test su piccola scala, la baseline sprecava quasi tutto il tempo ad avviarsi; ora che lavora a pieno regime, il grafico ci mostra il vero rapporto di forza tra i chip, slegato dall'overhead iniziale.
+
+\begin{figure}[htbp]
+     \centering
+     \includegraphics[width=1\textwidth]{plots_large/confronto_speedup_macchine.png}
+     \caption{Speedup relativo per lo scenario ad alta cardinalità. Si nota l'assestamento asintotico delle prestazioni.}
+     \label{fig:speedup_stress}
+\end{figure}
+
+\begin{figure}[htbp]
+     \centering
+     \includegraphics[width=0.8\textwidth]{plots_large/speedup_medio.png}
+     \caption{Speedup medio globale calcolato sui benchmark di stress.}
+     \label{fig:speedup_medio_stress}
+ \end{figure}
+
+\paragraph{Il superamento della Shared Memory}
+Infine, il grafico sulla memoria (Figura~\ref{fig:memoria_stress}) ci rivela un dettaglio architettonico fondamentale. Arrivando a 16384 disequazioni con $M = 3$, il nostro dataset raggiunge un peso di circa $450\,\text{KB}$. Questo significa che abbiamo ampiamente sfondato il limite fisico della memoria condivisa (\textit{Shared Memory}) di un singolo multiprocessore, che di solito si ferma a $48\,\text{KB}$ o $64\,\text{KB}$. Di conseguenza, in questo scenario di stress, l'algoritmo non può più tenere tutto in cache veloce ed è costretto ad appoggiarsi alla \textit{Global Memory}, esponendosi inevitabilmente alle latenze del bus.
+
+\begin{figure}[htbp]
+     \centering
+     \includegraphics[width=0.8\textwidth]{plots_large/memoria_vs_N.png}
+     \caption{Occupazione della memoria GPU negli stress test. Si evidenzia il superamento dei limiti della memoria condivisa.}
+     \label{fig:memoria_stress}
+\end{figure}
