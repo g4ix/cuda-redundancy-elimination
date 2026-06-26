@@ -2,13 +2,13 @@
 
 # Compilers
 NVCC = nvcc
-CC   = gcc 
+CC   = gcc
 
 # Compiler flags
 NVCC_FLAGS = -rdc=true -arch=sm_75 -Isrc
 C_FLAGS  = -std=c99 -Wall -O3 -I/usr/local/cuda/include
 
-# Target executable 
+# Target executable
 TARGET = redundancy_checker
 
 # Source files
@@ -21,18 +21,14 @@ OBJS = $(C_SRCS:.c=.o) $(CU_SRCS:.cu=.o)
 # Directories
 TEST_DIR = test
 OUTPUT_DIR = out
-BENCHMARK_DIR = benchmark
 
 # Test files
 TEST_FILES = $(wildcard $(TEST_DIR)/*.txt)
 
-# Benchmark files
-BENCHMARK_FILES = $(wildcard $(BENCHMARK_DIR)/*.txt)
-
 # Output files
 OUTPUT_FILES = $(patsubst $(TEST_DIR)/%.txt,$(OUTPUT_DIR)/%_out.txt,$(TEST_FILES))
 
-.PHONY: all clean demo profile
+.PHONY: all clean demo
 
 all: $(TARGET)
 
@@ -59,18 +55,8 @@ $(OUTPUT_DIR)/%_out.txt: $(TEST_DIR)/%.txt $(TARGET) | $(OUTPUT_DIR)
 	@echo "Running test $< and saving output to $@"
 	-@./$(TARGET) $< > $@
 
-# Profile target using nsys
-profile: $(TARGET) $(BENCHMARK_FILES)
-	rm -f *.nsys-rep *.sqlite
-	-@for f in $(BENCHMARK_FILES); do \
-		echo "Profiling $$f with nsys"; \
-		nsys profile --stats=true -o "profile_$$(basename $$f .txt)" ./$(TARGET) $$f; \
-	done
-
 # Clean up generated files
 clean:
 	@echo "Cleaning up..."
 	rm -f $(OBJS) $(TARGET)
 	rm -rf $(OUTPUT_DIR)
-	rm -f *.nsys-rep *.sqlite
-

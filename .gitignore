@@ -11,7 +11,3 @@ build
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
-
-# Profiling (nsys)
-*.nsys-rep
-*.sqlite
