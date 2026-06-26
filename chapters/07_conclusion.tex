@@ -5,10 +5,7 @@ Il progetto ha affrontato l'eliminazione delle disequazioni lineari ridondanti i
 
 \subsection{Risultati principali}
 Il metodo si è rivelato \emph{corretto}: la verifica sperimentale, condotta confrontando l'output con la ridondanza reale ottenuta per enumerazione dei punti interi del dominio, ha mostrato che nessun vincolo necessario viene mai eliminato e che il sistema ridotto è sempre equivalente all'originale. L'introduzione della fase di Domain Redundancy ha inoltre \emph{migliorato la completezza} rispetto al solo test pairwise, individuando i vincoli garantiti direttamente dai limiti delle variabili.
-% DA COMPLETARE dopo i benchmark: sintesi quantitativa delle prestazioni
-% (tempi di esecuzione e speedup tra le quattro configurazioni hardware,
-% con rimando alla Sezione 4).
-Sul piano delle prestazioni, la parallelizzazione ha reso gestibile il costo $O(n^2)$ della fase pairwise anche su istanze di dimensione significativa; il dettaglio quantitativo e il confronto tra le quattro configurazioni hardware sono riportati nella Sezione~4.
+Sul piano delle prestazioni, i benchmark sulle quattro configurazioni hardware hanno evidenziato due regimi distinti. Su istanze piccole ($N \le 512$) il tempo è dominato dall'overhead (lancio dei kernel, inizializzazione, trasferimenti) e le GPU risultano sostanzialmente indistinguibili. Su istanze grandi (fino a $N = 16384$) l'esecuzione diventa \emph{compute-bound}: il tempo cresce con pendenza quadratica, coerente con la complessità $O(N^2)$, e la classifica delle schede rispecchia la loro potenza di calcolo (RTX 2060 $>$ GTX 1660 Super $>$ MX450 $>$ GTX 1650 Max-Q), con la RTX 2060 circa $3\times$ più veloce della più lenta. Il dettaglio quantitativo è riportato nella Sezione~4.
 
 \subsection{Lezioni sui pattern CUDA}
 Dal punto di vista didattico, il progetto ha permesso di applicare diversi pattern fondamentali della programmazione su GPU: la trasposizione con accessi coalescenti e padding in shared memory per evitare i bank conflict, il \emph{tiling} in memoria condivisa con sincronizzazione intra-block, il \textbf{Parallel Reduction tree} per l'aggregazione logaritmica, il loop unrolling per favorire l'ILP e l'uso consapevole di una race condition benigna per evitare costose operazioni atomiche.

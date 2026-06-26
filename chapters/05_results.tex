@@ -189,7 +189,7 @@ Per capire davvero come si comporta l'algoritmo, abbiamo diviso i benchmark in d
 \begin{itemize}
     \item \textbf{Test su piccola scala:} in una prima fase, abbiamo mantenuto il problema su dimensioni ridotte, fermandoci a un massimo di 512 disequazioni ($N$) e lavorando con un numero di variabili ($M$) compreso tra 2 e 5. 
     
-    \item \textbf{Stress test:} una volta analizzato il comportamento di base, siamo passati a test decisamente più pesanti. Abbiamo spinto le disequazioni fino a $N = 16384$ (mantenendo $M = 3$) per far emergere i veri colli di bottiglia dell'hardware. 
+    \item \textbf{Stress test:} una volta analizzato il comportamento di base, siamo passati a test decisamente più pesanti. Abbiamo spinto le disequazioni fino a $N = 16384$ (con $M = 2$ e $3$) per far emergere i veri colli di bottiglia dell'hardware.
 \end{itemize}
 
 Di seguito vengono discussi i risultati principali emersi dai benchmark.
@@ -197,17 +197,17 @@ Di seguito vengono discussi i risultati principali emersi dai benchmark.
 \subsubsection{Test su piccola scala}
 
 \paragraph{Analisi dei tempi di esecuzione}
-Il grafico di Figura~\ref{fig:tempi_kernel} è utile per inquadrare le condizioni operative dell'hardware. Utilizzando una scala log-log, si nota subito che i tempi del kernel rimangono pressoché costanti per tutte le macchine nell'intervallo $N \in [2^4, 2^9]$. Questo indica che, con queste dimensioni del problema, le GPU sono ampiamente sottoutilizzate. I tempi misurati, infatti, non dipendono tanto dalla potenza di calcolo pura, ma sono dominati dall'overhead di lancio del kernel e dalle latenze del bus. È interessante notare il comportamento della MX450: pur essendo meno potente della GTX 1660 Super sulla carta, registra tempi inferiori. Questo conferma che, con carichi di lavoro così bassi, l'efficienza dei driver e i tempi di inizializzazione pesano molto di più del numero effettivo di CUDA core.
+Il grafico di Figura~\ref{fig:tempi_kernel} inquadra le condizioni operative dell'hardware. In questa fase riportiamo il tempo \emph{end-to-end} (comprensivo di trasferimenti e copia dei risultati): a queste dimensioni il tempo dei soli kernel sarebbe infatti dell'ordine dei microsecondi, vicino alla risoluzione del cronometro e quindi poco affidabile. Utilizzando una scala log-log si nota subito che i tempi rimangono pressoché costanti per tutte le macchine nell'intervallo $N \in [2^4, 2^9]$: con problemi così piccoli le GPU sono ampiamente sottoutilizzate. I valori misurati (frazioni di millisecondo) non dipendono dalla potenza di calcolo pura, ma sono dominati dall'overhead di lancio dei kernel, dall'inizializzazione e dalle latenze del bus. Di conseguenza le differenze tra le schede sono compresse e poco significative: rispecchiano più l'efficienza dell'host e dei driver che il numero di CUDA core, e non vanno interpretate come una misura della reale potenza delle GPU.
 
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=0.8\textwidth]{plots/confronto_tempi_macchine.png}
-    \caption{Tempi di esecuzione del kernel (in millisecondi) su scala log-log al variare di $N$, partizionati per numero di variabili $M$.}
+    \caption{Tempi di esecuzione end-to-end (in millisecondi) su scala log-log al variare di $N$, partizionati per numero di variabili $M$. A questa scala le curve sono piatte: regime overhead-bound.}
     \label{fig:tempi_kernel}
 \end{figure}
 
 \paragraph{Dinamica dello speedup relativo}
-Osservando lo speedup relativo separato per numero di variabili $M$ (Figura~\ref{fig:speedup_relativo}), possiamo capire meglio come reagiscono le diverse schede all'aumentare del carico. Come prevedibile, la RTX 2060 domina nettamente sulle altre. Tuttavia, si nota che il suo vantaggio tende a calare leggermente man mano che ci si avvicina a $N = 512$. Questo è un comportamento del tutto fisiologico: aumentando la mole di lavoro, anche la GPU usata come baseline (GTX 1650 Max-Q) inizia a sfruttare meglio i propri multiprocessori. Così facendo ammortizza i costi fissi iniziali e riduce un po' il distacco, anche se le sue prestazioni rimangono comunque di un altro ordine di grandezza.
+Lo speedup relativo (Figura~\ref{fig:speedup_relativo}), calcolato rispetto alla macchina più lenta (la GTX 1650 Max-Q), conferma quanto detto: i distacchi sono contenuti (mediamente intorno a $4\times$ per la RTX 2060, con punte di circa $10\times$) e instabili al variare di $N$. Va sottolineato che in questo regime tali valori \emph{non} misurano la potenza di calcolo delle GPU: derivano in larga parte dalle differenze di overhead tra le piattaforme host (CPU, driver, bus). Il fatto che la GTX 1650 Max-Q risulti la più lenta è del resto spiegabile soprattutto con il suo essere una variante a basso consumo per portatili, penalizzata anche lato sistema. Il confronto realmente significativo tra le schede emergerà solo negli stress test.
 
 \begin{figure}[htbp]
     \centering
@@ -217,7 +217,7 @@ Osservando lo speedup relativo separato per numero di variabili $M$ (Figura~\ref
 \end{figure}
 
 \paragraph{Sintesi delle prestazioni medie}
-Se il grafico precedente entrava nel dettaglio, la Figura~\ref{fig:speedup_medio} offre una sintesi visiva molto più immediata. Il diagramma a barre riassume le prestazioni medie delle varie macchine su tutti i test eseguiti. Emerge chiaramente la superiorità della RTX 2060, che raggiunge uno speedup medio di circa $420\times$ rispetto alla baseline.
+La Figura~\ref{fig:speedup_medio} offre una sintesi più immediata: il diagramma a barre riassume lo speedup medio di ciascuna macchina sull'intera suite ridotta, sempre rispetto alla baseline. La RTX 2060 si conferma la più rapida con un fattore medio di circa $4\times$, seguita dalla GTX 1660 Super ($\approx 3{,}4\times$) e dalla MX450 ($\approx 2{,}5\times$). Ribadiamo però che, trattandosi del regime overhead-bound, questi rapporti vanno letti come indicazioni di massima legate all'intero sistema, e non come misura della pura capacità di calcolo delle GPU.
 
 \begin{figure}[htbp]
     \centering
@@ -239,8 +239,7 @@ Infine, il grafico sull'allocazione della memoria (Figura~\ref{fig:memoria_vs_N}
 \subsubsection{Stress test}
 
 \paragraph{Analisi dei tempi di esecuzione}
-Il primo segnale di questo cambio di marcia si vede chiaramente nel grafico dei tempi (Figura~\ref{fig:tempi_stress}). Le curve, in scala log-log, non sono più piatte: ora salgono in modo netto. Questo ci conferma che il tempo di esecuzione dipende finalmente dai calcoli effettivi, mentre i tempi morti di avvio del kernel sono diventati ininfluenti. 
-Inoltre, le gerarchie hardware tornano a essere quelle che ci si aspetta leggendo le specifiche tecniche. La GTX 1660 Super, che nei test piccoli sembrava in difficoltà rispetto alla MX450, qui invece riesce a performare bene.
+Il primo segnale di questo cambio di marcia si vede chiaramente nel grafico dei tempi (Figura~\ref{fig:tempi_stress}). Le curve, in scala log-log, non sono più piatte: ora salgono in modo netto, con pendenza prossima a $2$, coerente con la complessità $O(N^2)$ del confronto a coppie. Questo conferma che il tempo di esecuzione dipende finalmente dai calcoli effettivi, mentre i tempi morti di avvio dei kernel sono diventati ininfluenti. Le gerarchie hardware si dispongono ora come ci si aspetta dalle specifiche tecniche: la RTX 2060 è la più rapida, seguita dalla GTX 1660 Super, dalla MX450 e infine dalla GTX 1650 Max-Q.
 
 \begin{figure}[htbp]
      \centering
@@ -249,8 +248,12 @@ Inoltre, le gerarchie hardware tornano a essere quelle che ci si aspetta leggend
      \label{fig:tempi_stress}
 \end{figure}
 
-\paragraph{Il ridimensionamento dello speedup}
-Passando ai grafici dello speedup (Figure~\ref{fig:speedup_stress} e \ref{fig:speedup_medio_stress}), notiamo un crollo del vantaggio della RTX 2060, che passa dall'enorme $420\times$ precedente a un più realistico $3\times$. Può sembrare controintuitivo, ma è tecnicamente ineccepibile: non è la RTX 2060 ad aver rallentato, ma è la scheda usata come baseline (la GTX 1650 Max-Q) ad aver finalmente saturato i propri multiprocessori. Nei test su piccola scala, la baseline sprecava quasi tutto il tempo ad avviarsi; ora che lavora a pieno regime, il grafico ci mostra il vero rapporto di forza tra i chip, slegato dall'overhead iniziale.
+I valori numerici corrispondenti (tempo dei soli kernel, in millisecondi) sono riportati in Tabella~\ref{tab:tempi}.
+
+\input{results_large/tabella_tempi.tex}
+
+\paragraph{Lo speedup reale tra le schede}
+I grafici dello speedup (Figure~\ref{fig:speedup_stress} e \ref{fig:speedup_medio_stress}) mostrano ora il \emph{vero} rapporto di forza tra i chip: la RTX 2060 è circa $3\times$ più veloce della baseline (GTX 1650 Max-Q), con GTX 1660 Super e MX450 in posizione intermedia. È istruttivo confrontare questo valore con quello della suite ridotta: lì lo speedup medio era addirittura un po' più alto ($\approx 4\times$), ma era un dato fuorviante, gonfiato dalle differenze di overhead tra gli host e non dalla potenza delle GPU. Qui, misurando il solo tempo dei kernel a pieno carico, il distacco riflette finalmente la reale capacità di calcolo, depurata dai costi fissi di avvio. Non è quindi la RTX 2060 ad aver ``rallentato'': è la misura ad essere diventata corretta.
 
 \begin{figure}[htbp]
      \centering
