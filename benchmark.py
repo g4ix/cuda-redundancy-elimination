@@ -174,15 +174,6 @@ def make_plots(results_dir, plots_dir):
     plt.savefig(os.path.join(plots_dir, "memoria_vs_N.png"), dpi=300, bbox_inches="tight")
     plt.close()
 
-    # Tabella riassuntiva + LaTeX (sulla metrica scelta)
-    pivot = df.pivot_table(index=["M", "N"], columns="Machine", values=metric).round(3)
-    pivot.to_csv(os.path.join(results_dir, "summary_times_ms.csv"))
-    with open(os.path.join(results_dir, "tabella_tempi.tex"), "w") as fh:
-        fh.write(pivot.to_latex(na_rep="-",
-                                caption="Tempi di esecuzione (ms, %s) per configurazione hardware." % metric,
-                                label="tab:tempi"))
-    print("Grafici in %s/ ; tabella in %s/tabella_tempi.tex" % (plots_dir, results_dir))
-
 
 def main():
     ap = argparse.ArgumentParser(description="Benchmark redundancy_checker e confronto tra macchine.")

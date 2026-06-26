@@ -1,4 +1,4 @@
-Machine,N,M,Time_ms,Redundant,Total,Memory_Bytes
+Machine,N,M,Kernel_ms,Redundant,Total,Memory_Bytes
 gtx1650maxq,16,2,9.532,15,16,352
 gtx1650maxq,32,2,9.474,31,32,688
 gtx1650maxq,64,2,6.511,61,64,1360

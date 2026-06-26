@@ -1,4 +1,4 @@
-Machine,N,M,Time_ms,Redundant,Total,Memory_Bytes
+Machine,N,M,Kernel_ms,Redundant,Total,Memory_Bytes
 gtx 1660s,16,2,3.336,15,16,352
 gtx 1660s,32,2,3.018,31,32,688
 gtx 1660s,64,2,3.63,61,64,1360
