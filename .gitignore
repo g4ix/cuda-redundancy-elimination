@@ -6,8 +6,18 @@ redundancy_checker
 redundancy_checker.exe
 build
 *.obj
+*.DS_Store
 
 # Python
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
+
+# Latex
+*.aux
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.toc
+*.synctex.gz
