@@ -19,8 +19,8 @@ Metrica dei grafici (--metric):
   total  : forza il tempo end-to-end (consigliato per la suite PICCOLA, overhead-bound)
 
 Esempi:
-  Suite GRANDE:  python benchmark.py --plots --results-dir results_large --plots-dir plots_large --metric kernel
-  Suite PICCOLA: python benchmark.py --plots --results-dir results       --plots-dir plots       --metric total
+  Suite GRANDE:  python benchmark.py --plots --results-dir results/results_large --plots-dir plots/plots_large --metric kernel
+  Suite PICCOLA: python benchmark.py --plots --results-dir results/results_small --plots-dir plots/plots_small --metric total
 """
 
 import os
@@ -217,9 +217,9 @@ def main():
     ap.add_argument("--metric", choices=["auto", "kernel", "total"], default="auto",
                     help="Metrica dei grafici: kernel (suite grande), total (suite piccola), auto (default).")
     ap.add_argument("--binary", default=None, help="Path al binario (default: auto).")
-    ap.add_argument("--benchmark-dir", default="benchmark", help="Cartella con i system_*.txt.")
-    ap.add_argument("--results-dir", default="results", help="Cartella dei CSV dei risultati.")
-    ap.add_argument("--plots-dir", default="plots", help="Cartella di output dei grafici.")
+    ap.add_argument("--benchmark-dir", default="benchmark/benchmark_small", help="Cartella con i system_*.txt.")
+    ap.add_argument("--results-dir", default="results/results_small", help="Cartella dei CSV dei risultati.")
+    ap.add_argument("--plots-dir", default="plots/plots_small", help="Cartella di output dei grafici.")
     ap.add_argument("--repeats", type=int, default=5, help="Ripetizioni per file (mediana). Default 5.")
     args = ap.parse_args()
 

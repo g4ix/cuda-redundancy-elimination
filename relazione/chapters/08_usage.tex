@@ -24,25 +24,26 @@ La raccolta dei dati avviene tramite lo script \texttt{benchmark.py}. Su ciascun
 python benchmark.py --machine rtx2060
 \end{verbatim}
 
-Questo salva \texttt{results/benchmark\_rtx2060.csv}. Per la suite a grande scala si indicano le cartelle dedicate:
+Questo salva \texttt{results/results\_small/benchmark\_rtx2060.csv}. Per la suite a grande scala si indicano le cartelle dedicate:
 
 \begin{verbatim}
 python benchmark.py --machine rtx2060 \
-    --benchmark-dir benchmark_large --results-dir results_large
+    --benchmark-dir benchmark/benchmark_large --results-dir results/results_large
 \end{verbatim}
 
 Una volta raccolti i file CSV di tutte le macchine, una sola esecuzione produce i grafici di confronto e la tabella riassuntiva in formato \LaTeX:
 
 \begin{verbatim}
 # suite piccola (tempo end-to-end)
-python benchmark.py --plots --results-dir results --plots-dir plots --metric total
+python benchmark.py --plots --results-dir results/results_small \
+    --plots-dir plots/plots_small --metric total
 
 # suite grande (tempo dei soli kernel)
-python benchmark.py --plots --results-dir results_large \
-    --plots-dir plots_large --metric kernel
+python benchmark.py --plots --results-dir results/results_large \
+    --plots-dir plots/plots_large --metric kernel
 \end{verbatim}
 
-I grafici vengono salvati nelle cartelle \texttt{plots/} e \texttt{plots\_large/}, mentre la tabella dei tempi è salvata nella corrispondente cartella dei risultati.
+I grafici vengono salvati nelle cartelle \texttt{plots/plots\_small/} e \texttt{plots/plots\_large/}, mentre la tabella dei tempi è salvata nella corrispondente cartella dei risultati.
 
 \paragraph{Pulizia}
 

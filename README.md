@@ -83,7 +83,7 @@ Testa tutte le coppie $(i,j)$: se $D_j$ è implicata da $D_i$ nel dominio, marca
 
 **Pattern CUDA:** 2D tiling, shared memory, loop unrolling.
 
-> **Nota pedagogica:** Vedi [DOMAIN_REDUNDANCY_PATTERN.md](DOMAIN_REDUNDANCY_PATTERN.md) per una spiegazione dettagliata del pattern di Parallel Reduction. Per una guida alle **tecniche CUDA generali** utilizzate, vedi [CUDA_TECHNIQUES_EXPLAINED.md](CUDA_TECHNIQUES_EXPLAINED.md) (spiegazione in parole semplici).
+> **Nota pedagogica:** Note più approfondite su questi pattern (Parallel Reduction, tecniche CUDA generali, ecc.) sono raccolte in [_archive/archive_md/](_archive/archive_md/).
 
 ### Formato del file di input
 
@@ -122,14 +122,37 @@ Il vincolo `[0]` (`x_0 >= 2`) è ridondante perché il vincolo `[1]` impone la c
 
 ## Benchmark
 
-I file in `benchmark/` coprono dimensioni sistematiche:
+I dataset sono divisi in due suite, ciascuna nella propria sottocartella di `benchmark/`:
 
-- **M** ∈ {2, 3, 4, 5} vincoli ridondanti inseriti
-- **N** ∈ {16, 32, 64, 128, 256, 512} disuguaglianze totali
+- **`benchmark/benchmark_small/`**: **M** ∈ {2, 3, 4, 5} vincoli, **N** ∈ {16, 32, 64, 128, 256, 512} disuguaglianze (regime overhead-bound, usato per il tempo end-to-end)
+- **`benchmark/benchmark_large/`**: **M** ∈ {2, 3} vincoli, **N** ∈ {1024, 2048, 4096, 8192, 16384} disuguaglianze (regime compute-bound, usato per il tempo dei soli kernel)
 
 ```bash
-./redundancy_checker benchmark/system_M04_N256.txt
+./redundancy_checker benchmark/benchmark_small/system_M04_N256.txt
 ```
+
+I file `system_*.txt` sono generati con [system_generator.py](system_generator.py) (vedi anche Sezione 5 della relazione per la lista completa delle opzioni):
+
+```bash
+python system_generator.py --vars 2,3,4,5 --inequalities 16,32,64,128,256,512 --seed 42
+```
+
+La raccolta dei tempi e la generazione dei grafici/tabelle di confronto avviene con [benchmark.py](benchmark.py):
+
+```bash
+# raccolta dati su questa macchina (suite piccola, default)
+python benchmark.py --machine <nome_macchina>
+
+# suite grande
+python benchmark.py --machine <nome_macchina> \
+    --benchmark-dir benchmark/benchmark_large --results-dir results/results_large
+
+# grafici + tabella LaTeX a partire dai CSV raccolti
+python benchmark.py --plots --results-dir results/results_small --plots-dir plots/plots_small --metric total
+python benchmark.py --plots --results-dir results/results_large --plots-dir plots/plots_large --metric kernel
+```
+
+I CSV grezzi finiscono in `results/results_small/` e `results/results_large/`, i grafici PNG e la tabella LaTeX riassuntiva in `plots/plots_small/` e `plots/plots_large/`.
 
 ---
 
@@ -137,13 +160,23 @@ I file in `benchmark/` coprono dimensioni sistematiche:
 
 ```
 src/
-  cuda_solver.cu   # Kernel CUDA + main (trasposizione coalesced, shared memory)
-  utils.c/.h       # I/O e gestione memoria host
-test/              # Casi di test piccoli e verificabili a mano
-benchmark/         # Dataset per misurare le performance
-data/              # Dataset aggiuntivi
-analysis.ipynb     # Notebook di analisi dei risultati
-improvements.md    # Note sulle ottimizzazioni implementate
+  cuda_solver.cu     # Kernel CUDA + main (trasposizione coalesced, shared memory, i tre kernel)
+  utils.c/.h         # I/O da file e gestione memoria host (pinned memory)
+test/                # Casi di test piccoli con esito atteso noto, verificabili a mano
+run_tests.sh/.bat    # Esegue il binario su tutti i test/ e lancia validate_tests.py
+validate_tests.py    # Confronta l'output del binario con gli esiti attesi (PASS/FAIL)
+system_generator.py  # Generatore di sistemi di disequazioni casuali per i benchmark
+benchmark.py         # Raccolta tempi su una macchina + grafici/tabella di confronto tra macchine
+benchmark/           # Dataset di input per i benchmark
+  benchmark_small/     # Suite piccola (N fino a 512)
+  benchmark_large/     # Suite grande / stress test (N fino a 16384)
+results/             # CSV grezzi prodotti da benchmark.py (uno per macchina) + tabelle riassuntive
+  results_small/
+  results_large/
+plots/               # Grafici PNG prodotti da benchmark.py a partire dai CSV in results/
+  plots_small/
+  plots_large/
+relazione/           # Relazione del progetto in LaTeX (sorgenti, immagini, PDF compilato)
 Makefile
 ```
 
