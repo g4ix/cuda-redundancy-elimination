@@ -4,6 +4,8 @@ src/main
 out
 redundancy_checker
 redundancy_checker.exe
+redundancy_checker_shfl
+redundancy_checker_shfl.exe
 build
 *.obj
 *.DS_Store
