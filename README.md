@@ -38,7 +38,18 @@ NVCC_FLAGS = -rdc=true -arch=sm_61 -Isrc  # SM_61 per GTX 1080, Tesla P100, ecc.
 ```bash
 make
 ```
-Produce l'eseguibile `redundancy_checker`.
+Produce l'eseguibile `redundancy_checker` (kernel dominio con riduzione in shared memory).
+
+### Build per l'ablation study (shared memory vs warp shuffle)
+```bash
+make both
+```
+Produce **due** eseguibili con l'unica differenza nella riduzione del kernel dominio:
+
+- `redundancy_checker` — riduzione classica in **shared memory** (sequential addressing)
+- `redundancy_checker_shfl` — riduzione con **warp shuffle** (`__shfl_down_sync`), compilato con `-DUSE_SHFL_REDUCTION`
+
+Entrambe le versioni usano blocchi da 32 thread (un warp intero) per il kernel dominio, così l'unica variabile del confronto è la tecnica di riduzione. La versione attiva è indicata nell'output alla riga `Domain reduction: ...`. Il target `make shfl` costruisce solo la variante.
 
 ### Build con warning abilitati (sviluppo)
 ```bash
@@ -154,6 +165,26 @@ python benchmark.py --plots --results-dir results/results_large --plots-dir plot
 
 I CSV grezzi finiscono in `results/results_small/` e `results/results_large/`, i grafici PNG e la tabella LaTeX riassuntiva in `plots/plots_small/` e `plots/plots_large/`.
 
+### Ablation study: riduzione shared memory vs warp shuffle
+
+Confronto delle due implementazioni della riduzione nel kernel dominio, **sulla stessa GPU** (non serve il confronto tra macchine). Ogni run stampa `Domain kernel time (ms)`, che `benchmark.py` salva nella colonna `Domain_ms`: è la metrica giusta per questo confronto, perché sul tempo totale la differenza è mascherata dal kernel a coppie (il vero collo di bottiglia).
+
+```bash
+make both
+
+# due run sulla stessa scheda, con etichette diverse (es. gtx1660s)
+python benchmark.py --machine gtx1660s_shared --binary ./redundancy_checker \
+    --results-dir results/results_ablation
+python benchmark.py --machine gtx1660s_shfl   --binary ./redundancy_checker_shfl \
+    --results-dir results/results_ablation
+
+# grafici/tabella sul tempo del SOLO kernel dominio
+python benchmark.py --plots --results-dir results/results_ablation \
+    --plots-dir plots/plots_ablation --metric domain
+```
+
+Con la suite piccola (R ∈ {2,3,4,5}) il tempo del kernel dominio è dominato dall'overhead di lancio e la differenza tra le due versioni risulta piccola: il valore dell'esperimento è mostrare la tecnica del warp shuffle e discutere *perché* qui incide poco (kernel non collo di bottiglia, R minimo). La correttezza va verificata a parte con `validate_tests.py --binary ./redundancy_checker_shfl`.
+
 ---
 
 ## Struttura del progetto
@@ -190,6 +221,7 @@ Makefile
 4. **Accesso coalescente** alla global memory usando la matrice trasposta $A^T$
 5. **Race condition benigna** sulla scrittura di `IsRedundant`: più thread possono scrivere `true` sulla stessa cella senza danni
 6. **Pinned memory** su host per transfer veloce PCIe tra CPU e GPU
+7. **Warp shuffle** (`__shfl_down_sync`) come variante della riduzione nel kernel dominio, senza shared memory né `__syncthreads` (vedi *Ablation study*)
 
 ---
 

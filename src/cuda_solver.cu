@@ -6,9 +6,27 @@
 // Impostazioni per il kernel principale
 #define BLOCK_DIM 16
 
+// Impostazioni per il kernel di ridondanza rispetto al dominio.
+// 32 = un warp intero: serve alla versione con warp shuffle (__shfl opera
+// dentro il warp) e, rispetto ai 16 thread di prima, elimina lo spreco di
+// mezzo warp (occupancy). Le due versioni della riduzione usano lo stesso
+// numero di thread, così l'unica variabile del confronto è la tecnica.
+#define DOMAIN_BLOCK_DIM 32
+
 // Impostazioni per il kernel di trasposizione
 #define TILE_DIM 32
 #define BLOCK_ROWS 8
+
+// Selezione della versione del kernel dominio a tempo di compilazione.
+// Compila con -DUSE_SHFL_REDUCTION per usare la riduzione con warp shuffle;
+// senza la macro si usa la riduzione classica in shared memory.
+#ifdef USE_SHFL_REDUCTION
+    #define DOMAIN_KERNEL   DomainRedundancyKernelShfl
+    #define REDUCTION_NAME  "warp shuffle (__shfl_down_sync)"
+#else
+    #define DOMAIN_KERNEL   DomainRedundancyKernel
+    #define REDUCTION_NAME  "shared memory (sequential addressing)"
+#endif
 
 // Macro per controllare gli errori CUDA
 #define CUDA_CHECK(call) { \
@@ -84,14 +102,14 @@ __global__ void DomainRedundancyKernel(const float* __restrict__ A_transposed_de
     int tx = threadIdx.x;  // Indice locale del thread
 
     // ---  SHARED MEMORY PER PARALLEL REDUCTION ---
-    __shared__ float s_partial[BLOCK_DIM];
+    __shared__ float s_partial[DOMAIN_BLOCK_DIM];
 
     // --- FASE 1: Coalesced read ---
-    // Ogni thread somma i contributi di R/BLOCK_DIM variabili
+    // Ogni thread somma i contributi di R/DOMAIN_BLOCK_DIM variabili
     float local_sum = 0.0f;
 
-    #pragma unroll 4 
-    for (int k = tx; k < R; k += BLOCK_DIM) {
+    #pragma unroll 4
+    for (int k = tx; k < R; k += DOMAIN_BLOCK_DIM) {
         // Leggiamo A[k][i] dalla matrice trasposta, in modo non coalescente.
         float a_ik = A_transposed_dev[k * N + i];
 
@@ -122,9 +140,9 @@ __global__ void DomainRedundancyKernel(const float* __restrict__ A_transposed_de
     // Ad ogni iterazione il numero di thread attivi e lo stride si dimezzano.
     // Questo compatta i dati nella prima parte dei banchi di memoria,
     // eliminando completamente i bank conflicts in shared memory.
-    // Stride: BLOCK_DIM/2, BLOCK_DIM/4, ..., 1
+    // Stride: DOMAIN_BLOCK_DIM/2, DOMAIN_BLOCK_DIM/4, ..., 1
     #pragma unroll
-    for (int stride = BLOCK_DIM / 2; stride >= 1; stride /= 2) {
+    for (int stride = DOMAIN_BLOCK_DIM / 2; stride >= 1; stride /= 2) {
         if (tx < stride) {
             s_partial[tx] += s_partial[tx + stride];
         }
@@ -139,6 +157,67 @@ __global__ void DomainRedundancyKernel(const float* __restrict__ A_transposed_de
         if (min_value >= C_dev[i]) {
             IsRedundant_dev[i] = true;
         }
+    }
+}
+
+// ============================================================================
+// VARIANTE della ridondanza rispetto al dominio con WARP SHUFFLE.
+// Stessa logica del kernel precedente, ma la riduzione dei contributi parziali
+// avviene interamente nei registri del warp con __shfl_down_sync, senza shared
+// memory e senza __syncthreads.
+//
+// Requisito: il blocco deve essere un singolo warp (DOMAIN_BLOCK_DIM == 32),
+// così tutte le 32 lane sono attive e la maschera 0xffffffff è corretta. I
+// thread con tx >= R non entrano nel ciclo e mantengono local_sum = 0, quindi
+// partecipano alla riduzione senza alterare la somma.
+//
+// Pattern CUDA: warp-level reduction (warpReduceSum), vedi slide 03_CUDAg.
+// ============================================================================
+__global__ void DomainRedundancyKernelShfl(const float* __restrict__ A_transposed_dev,
+                                           const float* __restrict__ C_dev,
+                                           const float* __restrict__ L_dev,
+                                           const float* __restrict__ U_dev,
+                                           bool* __restrict__ IsRedundant_dev,
+                                           int N, int R) {
+    int i = blockIdx.x;  // Vincolo elaborato da questo blocco
+    if (i >= N) return;
+
+    int tx = threadIdx.x;  // Indice locale del thread (0..31)
+
+    // --- FASE 1: ogni thread somma i contributi di R/DOMAIN_BLOCK_DIM variabili ---
+    float local_sum = 0.0f;
+
+    #pragma unroll 4
+    for (int k = tx; k < R; k += DOMAIN_BLOCK_DIM) {
+        float a_ik = A_transposed_dev[k * N + i];
+
+        // Contributo minimo di x_k sul dominio [l_k, u_k]:
+        // l_k se a_ik>0, u_k se a_ik<0 (come nella versione shared memory)
+        float contribution;
+        if (a_ik > 0.0f) {
+            contribution = a_ik * L_dev[k];
+        } else if (a_ik < 0.0f) {
+            contribution = a_ik * U_dev[k];
+        } else {
+            contribution = 0.0f;
+        }
+
+        local_sum += contribution;
+    }
+
+    // --- FASE 2: WARP REDUCTION ---
+    // Ad ogni passo ogni thread somma al proprio valore quello del thread a
+    // distanza 'offset' (piu' in alto nel warp). Dopo log2(32)=5 passi il
+    // thread 0 (lane 0) contiene la somma totale. Nessuna shared memory,
+    // nessuna barriera: lo shuffle e' sincrono all'interno del warp.
+    #pragma unroll
+    for (int offset = DOMAIN_BLOCK_DIM / 2; offset >= 1; offset >>= 1) {
+        local_sum += __shfl_down_sync(0xffffffff, local_sum, offset);
+    }
+
+    // --- FASE 3: SCRITTURA RISULTATO ---
+    if (tx == 0 && local_sum >= C_dev[i]) {
+        IsRedundant_dev[i] = true;
     }
 }
 
@@ -278,6 +357,9 @@ int main(int argc, char *argv[]) {
     printSystem(&data, "INPUT DATA");
     printDomain(&data);
 
+    // Indica quale variante del kernel dominio e' compilata (utile nei benchmark)
+    printf("Domain reduction: %s\n\n", REDUCTION_NAME);
+
     int N = data.N;
     int R = data.R;
     
@@ -289,11 +371,14 @@ int main(int argc, char *argv[]) {
     // inizializzazione del contesto non deve essere conteggiato nei tempi riportati.
     CUDA_CHECK(cudaFree(0));
 
-    cudaEvent_t startAll, stopAll, startK, stopK;
+    cudaEvent_t startAll, stopAll, startK, stopK, startDom, stopDom;
     CUDA_CHECK(cudaEventCreate(&startAll));
     CUDA_CHECK(cudaEventCreate(&stopAll));
     CUDA_CHECK(cudaEventCreate(&startK));
     CUDA_CHECK(cudaEventCreate(&stopK));
+    // Eventi dedicati per cronometrare il SOLO kernel dominio (ablation shfl)
+    CUDA_CHECK(cudaEventCreate(&startDom));
+    CUDA_CHECK(cudaEventCreate(&stopDom));
 
     // --- ALLOCAZIONE MEMORIA GPU ---
     CUDA_CHECK(cudaMalloc((void**)&A_original_dev, N * R * sizeof(float)));
@@ -324,8 +409,10 @@ int main(int argc, char *argv[]) {
     // Trasposizione: la matrice originale ha N righe e R colonne 
     dim3 dimBlockTrans(TILE_DIM, BLOCK_ROWS);
     dim3 dimGridTrans((R + TILE_DIM - 1) / TILE_DIM, (N + TILE_DIM - 1) / TILE_DIM);
-    // Domain redundancy (Parallel Reduction): 1 blocco per vincolo
-    dim3 blockDomain(BLOCK_DIM);
+    // Domain redundancy (Parallel Reduction): 1 blocco per vincolo.
+    // DOMAIN_BLOCK_DIM = 32 (un warp): richiesto dalla variante warp shuffle e
+    // usato anche dalla versione shared memory per un confronto equo.
+    dim3 blockDomain(DOMAIN_BLOCK_DIM);
     dim3 gridDomain(N);
     // Pairwise: griglia 2D su tutte le coppie (i, j)
     dim3 block1(BLOCK_DIM, BLOCK_DIM);
@@ -335,7 +422,7 @@ int main(int argc, char *argv[]) {
     // Un primo passaggio completo porta la GPU a regime (frequenze di boost) e
     // scalda le cache, così la misura vera non risente del cold start.
     transposeCoalesced<<<dimGridTrans, dimBlockTrans>>>(A_transposed_dev, A_original_dev, R, N);
-    DomainRedundancyKernel<<<gridDomain, blockDomain>>>(A_transposed_dev, C_dev, L_dev, U_dev, IsRedundant_dev, N, R);
+    DOMAIN_KERNEL<<<gridDomain, blockDomain>>>(A_transposed_dev, C_dev, L_dev, U_dev, IsRedundant_dev, N, R);
     InequalityKernelShared<<<grid1, block1>>>(A_transposed_dev, C_dev, L_dev, U_dev, IsRedundant_dev, N, R);
     CUDA_CHECK(cudaDeviceSynchronize());
     // Il warm-up ha scritto i flag: li azzeriamo prima della misura vera.
@@ -348,8 +435,11 @@ int main(int argc, char *argv[]) {
     CUDA_CHECK(cudaEventRecord(startK));
     transposeCoalesced<<<dimGridTrans, dimBlockTrans>>>(A_transposed_dev, A_original_dev, R, N);
     CUDA_CHECK(cudaGetLastError());
-    DomainRedundancyKernel<<<gridDomain, blockDomain>>>(A_transposed_dev, C_dev, L_dev, U_dev, IsRedundant_dev, N, R);
+    // Cronometriamo il solo kernel dominio: qui la differenza shared-vs-shfl e' visibile
+    CUDA_CHECK(cudaEventRecord(startDom));
+    DOMAIN_KERNEL<<<gridDomain, blockDomain>>>(A_transposed_dev, C_dev, L_dev, U_dev, IsRedundant_dev, N, R);
     CUDA_CHECK(cudaGetLastError());
+    CUDA_CHECK(cudaEventRecord(stopDom));
     InequalityKernelShared<<<grid1, block1>>>(A_transposed_dev, C_dev, L_dev, U_dev, IsRedundant_dev, N, R);
     CUDA_CHECK(cudaGetLastError());
     CUDA_CHECK(cudaEventRecord(stopK));
@@ -364,9 +454,12 @@ int main(int argc, char *argv[]) {
 
     // kernel_time = solo i 3 kernel ; total = kernel + copia risultati
     float kernel_runtime = 0.0f;
+    float domain_runtime = 0.0f;
     CUDA_CHECK(cudaEventElapsedTime(&kernel_runtime, startK, stopK));
+    CUDA_CHECK(cudaEventElapsedTime(&domain_runtime, startDom, stopDom));
     CUDA_CHECK(cudaEventElapsedTime(&total_runtime, startAll, stopAll));
     data.kernel_time = kernel_runtime;
+    data.domain_time = domain_runtime;
     data.elapsed_time = total_runtime;
 
     // --- PULIZIA FINALE ---
@@ -381,6 +474,8 @@ int main(int argc, char *argv[]) {
     CUDA_CHECK(cudaEventDestroy(stopAll));
     CUDA_CHECK(cudaEventDestroy(startK));
     CUDA_CHECK(cudaEventDestroy(stopK));
+    CUDA_CHECK(cudaEventDestroy(startDom));
+    CUDA_CHECK(cudaEventDestroy(stopDom));
 
     // Stampa il riepilogo e libera la memoria sulla CPU
     printSummary(&data);

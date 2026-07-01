@@ -11,6 +11,9 @@ C_FLAGS  = -std=c99 -Wall -O3 -I/usr/local/cuda/include
 # Target executable
 TARGET = redundancy_checker
 
+# Variante con riduzione a warp shuffle (ablation study)
+TARGET_SHFL = redundancy_checker_shfl
+
 # Source files
 C_SRCS = src/utils.c
 CU_SRCS = src/cuda_solver.cu
@@ -28,13 +31,27 @@ TEST_FILES = $(wildcard $(TEST_DIR)/*.txt)
 # Output files
 OUTPUT_FILES = $(patsubst $(TEST_DIR)/%.txt,$(OUTPUT_DIR)/%_out.txt,$(TEST_FILES))
 
-.PHONY: all clean demo
+.PHONY: all clean demo shfl both
 
 all: $(TARGET)
+
+# Costruisce entrambe le versioni (shared memory + warp shuffle)
+both: $(TARGET) $(TARGET_SHFL)
 
 # Link object files to create the executable
 $(TARGET): $(OBJS)
 	$(NVCC) $(NVCC_FLAGS) -o $@ $^
+
+# --- Variante warp shuffle ---
+# Stessa utils.o, ma cuda_solver ricompilato con -DUSE_SHFL_REDUCTION in un
+# oggetto separato per non entrare in conflitto con il build di default.
+shfl: $(TARGET_SHFL)
+
+$(TARGET_SHFL): src/utils.o src/cuda_solver_shfl.o
+	$(NVCC) $(NVCC_FLAGS) -o $@ $^
+
+src/cuda_solver_shfl.o: src/cuda_solver.cu
+	$(NVCC) $(NVCC_FLAGS) -DUSE_SHFL_REDUCTION -c $< -o $@
 
 # Compile source files to object files
 src/%.o: src/%.cu
@@ -58,5 +75,5 @@ $(OUTPUT_DIR)/%_out.txt: $(TEST_DIR)/%.txt $(TARGET) | $(OUTPUT_DIR)
 # Clean up generated files
 clean:
 	@echo "Cleaning up..."
-	rm -f $(OBJS) $(TARGET)
+	rm -f $(OBJS) $(TARGET) $(TARGET_SHFL) src/cuda_solver_shfl.o
 	rm -rf $(OUTPUT_DIR)

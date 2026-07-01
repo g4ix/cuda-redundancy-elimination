@@ -48,11 +48,13 @@ def parse_output(output):
     m_red = re.search(r"Total redundant inequalities: (\d+) / (\d+)", output)
     m_mem = re.search(r"GPU memory usage: (\d+) B", output)
     m_k = re.search(r"Kernel time \(ms\): ([\d.]+)", output)
+    m_dom = re.search(r"Domain kernel time \(ms\): ([\d.]+)", output)
     if not (m_nm and m_time and m_red and m_mem):
         return None
     return {
         "N": int(m_nm.group(1)),
         "M": int(m_nm.group(2)),
+        "Domain_ms": float(m_dom.group(1)) if m_dom else float("nan"),
         "Kernel_ms": float(m_k.group(1)) if m_k else float("nan"),
         "Time_ms": float(m_time.group(1)),
         "Redundant": int(m_red.group(1)),
@@ -75,7 +77,7 @@ def run_benchmarks(machine, binary, benchmark_dir, results_dir, repeats):
     rows = []
     for f in files:
         path = os.path.join(benchmark_dir, f)
-        ktimes, ttimes, parsed = [], [], None
+        ktimes, ttimes, dtimes, parsed = [], [], [], None
         for _ in range(repeats):
             res = subprocess.run([binary, path], capture_output=True, text=True)
             p = parse_output(res.stdout)
@@ -86,16 +88,19 @@ def run_benchmarks(machine, binary, benchmark_dir, results_dir, repeats):
             ttimes.append(p["Time_ms"])
             if not math.isnan(p["Kernel_ms"]):
                 ktimes.append(p["Kernel_ms"])
+            if not math.isnan(p["Domain_ms"]):
+                dtimes.append(p["Domain_ms"])
         if parsed is None or not ttimes:
             continue
         parsed["Time_ms"] = statistics.median(ttimes)
         parsed["Kernel_ms"] = statistics.median(ktimes) if ktimes else float("nan")
+        parsed["Domain_ms"] = statistics.median(dtimes) if dtimes else float("nan")
         parsed["Machine"] = machine
         rows.append(parsed)
-        print("  %s: N=%d M=%d -> kernel=%.3f ms, total=%.3f ms"
-              % (f, parsed["N"], parsed["M"], parsed["Kernel_ms"], parsed["Time_ms"]))
+        print("  %s: N=%d M=%d -> domain=%.4f ms, kernel=%.3f ms, total=%.3f ms"
+              % (f, parsed["N"], parsed["M"], parsed["Domain_ms"], parsed["Kernel_ms"], parsed["Time_ms"]))
 
-    cols = ["Machine", "N", "M", "Kernel_ms", "Time_ms", "Redundant", "Total", "Memory_Bytes"]
+    cols = ["Machine", "N", "M", "Domain_ms", "Kernel_ms", "Time_ms", "Redundant", "Total", "Memory_Bytes"]
     out_csv = os.path.join(results_dir, "benchmark_%s.csv" % machine)
     with open(out_csv, "w", newline="") as fh:
         w = csv.DictWriter(fh, fieldnames=cols)
@@ -109,6 +114,8 @@ def _choose_metric(df, metric_choice):
     import pandas as pd
     def usable(col):
         return col in df.columns and df[col].notna().any()
+    if metric_choice == "domain" and usable("Domain_ms"):
+        return "Domain_ms", "Tempo kernel dominio (ms)"
     if metric_choice == "kernel" and usable("Kernel_ms"):
         return "Kernel_ms", "Tempo kernel (ms)"
     if metric_choice == "total" and usable("Time_ms"):
@@ -214,8 +221,8 @@ def main():
     ap = argparse.ArgumentParser(description="Benchmark redundancy_checker e confronto tra macchine.")
     ap.add_argument("--machine", help="Nome macchina corrente (es. rtx2060). Avvia la raccolta dati.")
     ap.add_argument("--plots", action="store_true", help="Genera i grafici dai CSV in --results-dir.")
-    ap.add_argument("--metric", choices=["auto", "kernel", "total"], default="auto",
-                    help="Metrica dei grafici: kernel (suite grande), total (suite piccola), auto (default).")
+    ap.add_argument("--metric", choices=["auto", "kernel", "total", "domain"], default="auto",
+                    help="Metrica dei grafici: kernel (suite grande), total (suite piccola), domain (ablation shfl), auto (default).")
     ap.add_argument("--binary", default=None, help="Path al binario (default: auto).")
     ap.add_argument("--benchmark-dir", default="benchmark/benchmark_small", help="Cartella con i system_*.txt.")
     ap.add_argument("--results-dir", default="results/results_small", help="Cartella dei CSV dei risultati.")

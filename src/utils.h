@@ -13,6 +13,7 @@ typedef struct {
     bool* IsRedundant_host;     // Vettore booleano per indicare se una disuguaglianza è ridondante
     float elapsed_time;         // Tempo end-to-end GPU (kernel + copia risultati) in ms
     float kernel_time;          // Tempo dei soli kernel (warm) in ms
+    float domain_time;          // Tempo del solo kernel dominio (warm) in ms
     size_t memory_usage;        // Utilizzo della memoria della GPU in bytes
 } DataContainer;
 
