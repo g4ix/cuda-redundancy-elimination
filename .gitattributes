@@ -1,0 +1,10 @@
+# Normalizzazione dei fine-riga nel repository.
+# Git decide automaticamente quali file sono testo.
+* text=auto
+
+# Gli script di shell devono SEMPRE restare in formato Unix (LF),
+# altrimenti su Linux/WSL danno "bad interpreter: no such file or directory".
+*.sh text eol=lf
+
+# Gli script batch di Windows restano in formato CRLF.
+*.bat text eol=crlf
