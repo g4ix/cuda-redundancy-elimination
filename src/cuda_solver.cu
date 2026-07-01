@@ -19,19 +19,18 @@
     } \
 }
 
-
-// FASE 1: Kernel CUDA per la trasposizione della matrice
-// ==========================================
+// =======================================================================
+// Kernel CUDA per la trasposizione della matrice
 // La matrice A viene letta per colonne nel kernel pairwise successivo.
-// Senza trasposizione, gli accessi sarebbero non coalescenti (a stride);
-// con la trasposizione diventano coalescenti, riducendo il costo degli accessi
+// Senza trasposizione, gli accessi sarebbero non coalescenti, con la 
+// trasposizione diventano coalescenti, riducendo il costo degli accessi
 // alla memoria globale.
 //
-// Tecnica chiave: tiling in shared memory con padding (+1 colonna) per evitare
-// i bank conflict (conflitti tra i banchi della memoria condivisa).
-// ==========================================
+// Tecnica chiave: tiling in shared memory con padding (+1 colonna) 
+// per evitare i bank conflict.
+// ========================================================================
 __global__ void transposeCoalesced(float *odata, const float *idata, int width, int height) {
-    // Tile (mattonella) 32x32 in Shared Memory con una colonna di padding extra
+    // Tile 32x32 in Shared Memory con una colonna di padding extra
     // Il padding (indice 33 invece di 32) elimina i bank conflicts quando tutti i 32
     // thread di un warp accedono a colonne diverse della stessa riga
     __shared__ float tile[TILE_DIM][TILE_DIM + 1];
@@ -40,24 +39,23 @@ __global__ void transposeCoalesced(float *odata, const float *idata, int width, 
     int x = blockIdx.x * TILE_DIM + threadIdx.x;
     int y = blockIdx.y * TILE_DIM + threadIdx.y;
 
-    // STEP 1: Leggiamo dalla memoria globale in modo COALESCENTE
-    // (thread contigui leggono celle contigue di memoria = fast!)
+    // Leggiamo dalla memoria globale in modo coalescente
+    // (thread contigui leggono celle contigue di memoria)
     for (int j = 0; j < TILE_DIM; j += BLOCK_ROWS) {
         if (x < width && (y + j) < height) {
             tile[threadIdx.y + j][threadIdx.x] = idata[(y + j) * width + x];
         }
     }
 
-    // __syncthreads() è FONDAMENTALE: tutti i thread devono aver finito di leggere
-    // prima che uno cominci a scrivere nella stessa tile in memoria condivisa
+    // __syncthreads() sincronizza i threads, in modo che tutti i thread finiscano di leggere
+    // prima che uno cominci a scrivere nello stesso tile in memoria condivisa
     __syncthreads();
 
-    // STEP 2: Invertiamo le coordinate del blocco (blockIdx.x e blockIdx.y)
-    // E' lo scambio che realizza la trasposizione.
+    // Invertiamo le coordinate del blocco (blockIdx.x e blockIdx.y) per fare la trasposizione
     x = blockIdx.y * TILE_DIM + threadIdx.x;  
     y = blockIdx.x * TILE_DIM + threadIdx.y;
 
-    // STEP 3: Scriviamo sulla memoria globale TRASPONENDO gli indici di lettura dalla tile
+    // Scriviamo sulla memoria globale trasponendo gli indici di lettura dal tile
     // Leggiamo tile[tx][ty+j] ma scriviamo in (y+j, x) invece di (y, x)
     for (int j = 0; j < TILE_DIM; j += BLOCK_ROWS) {
         if (x < height && (y + j) < width) {
@@ -67,13 +65,11 @@ __global__ void transposeCoalesced(float *odata, const float *idata, int width, 
 }
 
 // ============================================================================
-// Kernel CUDA per rilevare RIDONDANZA rispetto al DOMINIO
-// Pattern: Parallel Reduction Tree (fondamentale per corsi di CUDA)
+// Kernel CUDA per rilevare ridondanza rispetto al dominio 
+// Per ogni vincolo i, calcola il minimo di (A_i·x) sul dominio [l,u].
+// Se min >= c_i, allora il vincolo è già garantito dai bounds → ridondante.
 // 
-// Per ogni vincolo i, calcola il MINIMO di (A_i·x) sul dominio [l,u].
-// Se min >= c_i, allora il vincolo è già garantito dai bounds → RIDONDANTE.
-// 
-// Ogni blocco elabora UN vincolo.
+// Ogni blocco elabora un vincolo.
 // I BLOCK_DIM thread collaborano per ridurre le R variabili.
 // ============================================================================
 __global__ void DomainRedundancyKernel(const float* __restrict__ A_transposed_dev,
@@ -82,27 +78,29 @@ __global__ void DomainRedundancyKernel(const float* __restrict__ A_transposed_de
                                        const float* __restrict__ U_dev,
                                        bool* __restrict__ IsRedundant_dev,
                                        int N, int R) {
-    // --- SETUP ---
     int i = blockIdx.x;  // Vincolo elaborato da questo blocco
     if (i >= N) return;
 
     int tx = threadIdx.x;  // Indice locale del thread
 
-    // --- SHARED MEMORY PER REDUCTION TREE ---
+    // ---  SHARED MEMORY PER PARALLEL REDUCTION ---
     __shared__ float s_partial[BLOCK_DIM];
 
-    // --- FASE 1: Accumulazione parziale (coalesced read) ---
+    // --- FASE 1: Coalesced read ---
     // Ogni thread somma i contributi di R/BLOCK_DIM variabili
     float local_sum = 0.0f;
 
-    #pragma unroll 4
+    #pragma unroll 4 
     for (int k = tx; k < R; k += BLOCK_DIM) {
-        // Leggiamo A[k][i] dalla matrice trasposta.
-        // Nota: qui l'accesso è a stride N (non coalescente); la trasposta serve
-        // soprattutto al kernel pairwise.
+        // Leggiamo A[k][i] dalla matrice trasposta, in modo non coalescente.
         float a_ik = A_transposed_dev[k * N + i];
 
         // Calcolo del minimo contributo per questa variabile sul dominio [l,u]
+        // "contributo" qui significa la quantità che la variabile x_k aggiunge
+        // al lato sinistro del vincolo i: a_ik * x_k. Poiché x_k può variare
+        // nell'intervallo [l_k, u_k], scegliamo il valore di x_k che minimizza
+        // a_ik * x_k (l_k se a_ik>0, u_k se a_ik<0). Il risultato è il contributo
+        // minimo di x_k al vincolo i.
         float contribution;
         if (a_ik > 0.0f) {
             contribution = a_ik * L_dev[k];  // a_ik > 0: minimo in x_k = l_k
@@ -119,8 +117,11 @@ __global__ void DomainRedundancyKernel(const float* __restrict__ A_transposed_de
     s_partial[tx] = local_sum;
     __syncthreads();
 
-    // --- FASE 2: REDUCTION TREE (log-phase) ---
-    // Pattern classico: ad ogni iterazione, il numero di thread attivi si dimezza
+    // --- FASE 2: PARALLEL REDUCTION ---
+    // Ottimizzazione tramite sequential addressing: 
+    // Ad ogni iterazione il numero di thread attivi e lo stride si dimezzano.
+    // Questo compatta i dati nella prima parte dei banchi di memoria,
+    // eliminando completamente i bank conflicts in shared memory.
     // Stride: BLOCK_DIM/2, BLOCK_DIM/4, ..., 1
     #pragma unroll
     for (int stride = BLOCK_DIM / 2; stride >= 1; stride /= 2) {
@@ -141,6 +142,8 @@ __global__ void DomainRedundancyKernel(const float* __restrict__ A_transposed_de
     }
 }
 
+// ============================================================================
+// Kernel CUDA per rilevare ridondanza tra disequazioni
 __global__ void InequalityKernelShared(const float* __restrict__ A_transposed_dev, 
                                        const float* __restrict__ C_dev, 
                                        const float* __restrict__ L_dev, 
@@ -176,13 +179,11 @@ __global__ void InequalityKernelShared(const float* __restrict__ A_transposed_de
         Delta = C_dev[j] - C_dev[i];
     }
 
-    // Calcoliamo quanti "Tile" servono per coprire tutte le R variabili
+    // Calcoliamo quanti tile servono per coprire tutte le R variabili
     int numTiles = (R + BLOCK_DIM - 1) / BLOCK_DIM;
 
-    // Ciclo sui Tile
+    // Ciclo sui tile
     for (int t = 0; t < numTiles; t++) {
-        
-        // --- 1. CARICAMENTO COLLABORATIVO IN SHARED MEMORY ---
         
         // Carichiamo L e U (Vettori 1D). Facciamo lavorare solo la prima riga di thread (ty == 0)
         int k_global_1D = t * BLOCK_DIM + tx;
@@ -194,31 +195,30 @@ __global__ void InequalityKernelShared(const float* __restrict__ A_transposed_de
         // Indice k globale per leggere la matrice 2D
         int k_global_2D = t * BLOCK_DIM + ty;
 
-        // Caricamento del Tile per la riga 'i'. 
-        // L'indice col_i usa 'tx' per garantire una LETTURA COALESCENTE dalla memoria globale!
+        // Caricamento del tile per la riga 'i'. 
+        // L'indice col_i usa 'tx' per garantire una lettura coalesced dalla memoria globale
         int col_i = blockIdx.x * BLOCK_DIM + tx;
         if (k_global_2D < R && col_i < N) {
-            // Leggiamo la matrice TRASPOSTA indicizzata per [k][i]
+            // Leggiamo la matrice trasposta indicizzata per [k][i]
             s_A_i[ty][tx] = A_transposed_dev[k_global_2D * N + col_i];
         }
 
-        // Caricamento del Tile per la riga 'j'.
-        // Anche qui l'indice col_j usa 'tx' per la coalescenza!
+        // Caricamento del tile per la riga 'j'.
+        // Anche qui l'indice col_j usa 'tx' per la coalescenza
         int col_j = blockIdx.y * BLOCK_DIM + tx; 
         if (k_global_2D < R && col_j < N) {
             s_A_j[ty][tx] = A_transposed_dev[k_global_2D * N + col_j];
         }
 
-        // FONDAMENTALE: Sincronizziamo il blocco per assicurarci che 
-        // tutto il Tile sia caricato in Shared Memory prima di iniziare a usarlo
+        // Sincronizziamo il blocco per assicurarci che tutto il tile 
+        // sia caricato in Shared Memory prima di iniziare a usarlo
         __syncthreads();
 
-        // --- 2. FASE DI CALCOLO ---
         if (valid) {
             // Calcoliamo il limite per l'ultimo tile (se R non è multiplo di BLOCK_DIM)
             int k_max = min(BLOCK_DIM, R - t * BLOCK_DIM);
             
-            // Loop Unrolling: diciamo al compilatore di "srotolare" questo ciclo 
+            // Diciamo al compilatore di "srotolare" questo ciclo 
             // per azzerare l'overhead delle istruzioni di salto
             #pragma unroll
             for (int k_local = 0; k_local < k_max; k_local++) {
@@ -246,7 +246,7 @@ __global__ void InequalityKernelShared(const float* __restrict__ A_transposed_de
     // --- 3. SCRITTURA RISULTATO FINALE ---
     // D_j è implicata da D_i quando M >= Delta.
     // ATTENZIONE ai duplicati: se i e j si implicano a vicenda (vincoli identici o
-    // equivalenti nel dominio) la condizione vale in ENTRAMBE le direzioni e, senza
+    // equivalenti nel dominio) la condizione vale in entrambe le direzioni e, senza
     // accorgimenti, verrebbero eliminati tutti e due. In caso di implicazione mutua
     // marchiamo come ridondante solo l'indice maggiore, conservandone sempre uno.
     if (valid && M >= Delta) {
@@ -269,7 +269,7 @@ int main(int argc, char *argv[]) {
     const char* current_filename = argv[1];
     DataContainer data = {0};
 
-    // Leggiamo i dati (l'host usa pinned memory, vedi utils.c)
+    // Leggiamo i dati
     if (!readInputFromFile(current_filename, &data)) {
         fprintf(stderr, "Failed to read input from %s\n", current_filename);
         return 1;
@@ -285,7 +285,7 @@ int main(int argc, char *argv[]) {
     float *A_original_dev, *A_transposed_dev, *C_dev, *L_dev, *U_dev;
     bool *IsRedundant_dev;
     
-    // Inizializziamo il contesto CUDA FUORI dalla misura: il costo (una tantum) di
+    // Inizializziamo il contesto CUDA fuori, perchè il costo (una tantum) di
     // inizializzazione del contesto non deve essere conteggiato nei tempi riportati.
     CUDA_CHECK(cudaFree(0));
 
@@ -295,7 +295,7 @@ int main(int argc, char *argv[]) {
     CUDA_CHECK(cudaEventCreate(&startK));
     CUDA_CHECK(cudaEventCreate(&stopK));
 
-    // --- 1. ALLOCAZIONE MEMORIA GPU ---
+    // --- ALLOCAZIONE MEMORIA GPU ---
     CUDA_CHECK(cudaMalloc((void**)&A_original_dev, N * R * sizeof(float)));
     CUDA_CHECK(cudaMalloc((void**)&A_transposed_dev, N * R * sizeof(float)));
     CUDA_CHECK(cudaMalloc((void**)&C_dev, N * sizeof(float)));
@@ -303,7 +303,7 @@ int main(int argc, char *argv[]) {
     CUDA_CHECK(cudaMalloc((void**)&U_dev, R * sizeof(float)));
     CUDA_CHECK(cudaMalloc((void**)&IsRedundant_dev, N * sizeof(bool)));
 
-    // FONDAMENTALE: Azzeriamo l'array dei booleani sulla GPU per evitare falsi positivi
+    // Azzeriamo l'array dei booleani sulla GPU per evitare falsi positivi
     CUDA_CHECK(cudaMemset(IsRedundant_dev, 0, N * sizeof(bool)));
 
     // Calcolo memoria usata (consideriamo il picco massimo, cioè prima di liberare A_original_dev)
@@ -313,15 +313,15 @@ int main(int argc, char *argv[]) {
                        (N * sizeof(bool));           // IsRedundant
     data.memory_usage = max_memory_usage;
 
-    // --- 2. TRASFERIMENTO DATI HOST -> DEVICE ---
-    // Copiamo la matrice A originale (Row-Major) che abbiamo appena letto dal file
+    // --- TRASFERIMENTO DATI HOST -> DEVICE ---
+    // Copiamo la matrice A originale che abbiamo appena letto dal file
     CUDA_CHECK(cudaMemcpy(A_original_dev, data.A_host, N * R * sizeof(float), cudaMemcpyHostToDevice));
     CUDA_CHECK(cudaMemcpy(C_dev, data.C_host, N * sizeof(float), cudaMemcpyHostToDevice));
     CUDA_CHECK(cudaMemcpy(L_dev, data.L_host, R * sizeof(float), cudaMemcpyHostToDevice));
     CUDA_CHECK(cudaMemcpy(U_dev, data.U_host, R * sizeof(float), cudaMemcpyHostToDevice));
 
-    // --- 3. CONFIGURAZIONI DI LANCIO DEI KERNEL ---
-    // Trasposizione: la matrice originale ha N righe e R colonne (width=R, height=N)
+    // --- CONFIGURAZIONI DI LANCIO DEI KERNEL ---
+    // Trasposizione: la matrice originale ha N righe e R colonne 
     dim3 dimBlockTrans(TILE_DIM, BLOCK_ROWS);
     dim3 dimGridTrans((R + TILE_DIM - 1) / TILE_DIM, (N + TILE_DIM - 1) / TILE_DIM);
     // Domain redundancy (Parallel Reduction): 1 blocco per vincolo
@@ -331,7 +331,7 @@ int main(int argc, char *argv[]) {
     dim3 block1(BLOCK_DIM, BLOCK_DIM);
     dim3 grid1((N + BLOCK_DIM - 1) / BLOCK_DIM, (N + BLOCK_DIM - 1) / BLOCK_DIM);
 
-    // --- 4. WARM-UP (NON cronometrato) ---
+    // --- WARM-UP ---
     // Un primo passaggio completo porta la GPU a regime (frequenze di boost) e
     // scalda le cache, così la misura vera non risente del cold start.
     transposeCoalesced<<<dimGridTrans, dimBlockTrans>>>(A_transposed_dev, A_original_dev, R, N);
@@ -341,10 +341,10 @@ int main(int argc, char *argv[]) {
     // Il warm-up ha scritto i flag: li azzeriamo prima della misura vera.
     CUDA_CHECK(cudaMemset(IsRedundant_dev, 0, N * sizeof(bool)));
 
-    // ===================== MISURA =====================
+    // ===================== MISURAZIONE =====================
     CUDA_CHECK(cudaEventRecord(startAll));
 
-    // --- Tempo dei SOLI kernel (confronto GPU equo, senza overhead host) ---
+    // --- Tempo dei SOLI kernel ---
     CUDA_CHECK(cudaEventRecord(startK));
     transposeCoalesced<<<dimGridTrans, dimBlockTrans>>>(A_transposed_dev, A_original_dev, R, N);
     CUDA_CHECK(cudaGetLastError());
@@ -354,11 +354,13 @@ int main(int argc, char *argv[]) {
     CUDA_CHECK(cudaGetLastError());
     CUDA_CHECK(cudaEventRecord(stopK));
 
-    // --- Recupero risultati DEVICE -> HOST (incluso nel tempo "end-to-end") ---
+    // --- Recupero risultati DEVICE -> HOST ---
     CUDA_CHECK(cudaMemcpy(data.IsRedundant_host, IsRedundant_dev, N * sizeof(bool), cudaMemcpyDeviceToHost));
 
     CUDA_CHECK(cudaEventRecord(stopAll));
     CUDA_CHECK(cudaEventSynchronize(stopAll));
+
+    // ===================== FINE MISURAZIONE =====================
 
     // kernel_time = solo i 3 kernel ; total = kernel + copia risultati
     float kernel_runtime = 0.0f;
@@ -367,7 +369,7 @@ int main(int argc, char *argv[]) {
     data.kernel_time = kernel_runtime;
     data.elapsed_time = total_runtime;
 
-    // --- 5. PULIZIA FINALE ---
+    // --- PULIZIA FINALE ---
     CUDA_CHECK(cudaFree(A_original_dev));
     CUDA_CHECK(cudaFree(A_transposed_dev));
     CUDA_CHECK(cudaFree(C_dev));
@@ -380,7 +382,7 @@ int main(int argc, char *argv[]) {
     CUDA_CHECK(cudaEventDestroy(startK));
     CUDA_CHECK(cudaEventDestroy(stopK));
 
-    // Stampa il sommario e libera la memoria sulla CPU
+    // Stampa il riepilogo e libera la memoria sulla CPU
     printSummary(&data);
     freeHostMemory(&data);
 

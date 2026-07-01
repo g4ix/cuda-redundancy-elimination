@@ -2,35 +2,35 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-// Data structure to hold the problem data
+// Stuttura dati per contenere il sistema di disuguaglianze e i vincoli di dominio
 typedef struct {
-    int N;                      // Number of inequalities
-    int R;                      // Number of variables
-    float* A_host;              // Coefficient matrix
-    float* C_host;              // Known terms vector
-    float* L_host;              // Lower bounds vector
-    float* U_host;              // Upper bounds vector
-    bool* IsRedundant_host;     // Redundancy flags
+    int N;                      // Numero di disuguaglianze
+    int R;                      // Numero di variabili
+    float* A_host;              // Matrice dei coefficienti delle disuguaglianze
+    float* C_host;              // Termini noti delle disuguaglianze
+    float* L_host;              // Vettore dei vincoli inferiori
+    float* U_host;              // Vettore dei vincoli superiori
+    bool* IsRedundant_host;     // Vettore booleano per indicare se una disuguaglianza è ridondante
     float elapsed_time;         // Tempo end-to-end GPU (kernel + copia risultati) in ms
     float kernel_time;          // Tempo dei soli kernel (warm) in ms
-    size_t memory_usage;     // GPU memory usage in bytes
+    size_t memory_usage;        // Utilizzo della memoria della GPU in bytes
 } DataContainer;
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-// Function for memory allocation on the host
+// Funzione per allocare memoria sul device
 bool allocateHostMemory(DataContainer* data);
-// Function for freeing memory on the host
+// Funnzione per liberare la memoria allocata sul device
 void freeHostMemory(DataContainer* data);
-// Function to read input data from a file
+// Funzione per leggere i dati di input da un file
 bool readInputFromFile(const char* filename, DataContainer* data);
-// Function to print the system of inequalities
+// Funzione per stampare il sistema di disuguaglianze
 void printSystem(const DataContainer* data, const char* title);
-// Function to print the domain constraints
+// Funzione per stampare i vincoli di dominio
 void printDomain(const DataContainer* data);
-// Function to print summary
+// Funzione per stampare un riepilogo dei risultati
 void printSummary(const DataContainer* data);
 
 #ifdef __cplusplus
