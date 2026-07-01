@@ -10,7 +10,7 @@ Avere uno strumento automatico è stato fondamentale per poter testare il progra
 Lo script è stato pensato per essere facile da usare da terminale e offre diversi flag per personalizzare i dati generati:
 
 \begin{description}
-    \item[\texttt{--output-dir} (o \texttt{-o}):] specifica la cartella dove verranno salvati i file generati (di default è \texttt{benchmark/})
+    \item[\texttt{--output-dir} (o \texttt{-o}):] specifica la cartella dove verranno salvati i file generati (di default è \texttt{benchmark/benchmark\_small/})
 
     \item[\texttt{--vars} e \texttt{--inequalities}:] permettono di indicare una lista di variabili ($M$) e una lista di disequazioni ($N$). Lo script crea in automatico tutte le combinazioni possibili tra le due liste, generando un'intera suite di test in un colpo solo
 
@@ -207,7 +207,7 @@ Il grafico di Figura~\ref{fig:tempi_kernel} inquadra le condizioni operative del
 \end{figure}
 
 \paragraph{Dinamica dello speedup relativo}
-Lo speedup relativo (Figura~\ref{fig:speedup_relativo}), calcolato rispetto alla macchina più lenta (la GTX 1650 Max-Q), conferma quanto detto: i distacchi sono contenuti (mediamente intorno a $4\times$ per la RTX 2060, con punte di circa $10\times$) e instabili al variare di $N$. Va sottolineato che in questo regime tali valori \emph{non} misurano la potenza di calcolo delle GPU: derivano in larga parte dalle differenze di overhead tra le piattaforme host (CPU, driver, bus). Il fatto che la GTX 1650 Max-Q risulti la più lenta è del resto spiegabile soprattutto con il suo essere una variante a basso consumo per portatili, penalizzata anche lato sistema. Il confronto realmente significativo tra le schede emergerà solo negli stress test.
+Lo speedup relativo (Figura~\ref{fig:speedup_relativo}), calcolato rispetto alla macchina più lenta (la GTX 1650 Max-Q), conferma quanto detto: i distacchi sono contenuti (mediamente intorno a $4{,}5\times$ per le schede più rapide, con punte fino a circa $12\times$) e instabili al variare di $N$. Va sottolineato che in questo regime tali valori \emph{non} misurano la potenza di calcolo delle GPU: derivano in larga parte dalle differenze di overhead tra le piattaforme host (CPU, driver, bus). Il fatto che la GTX 1650 Max-Q risulti la più lenta è del resto spiegabile soprattutto con il suo essere una variante a basso consumo per portatili, penalizzata anche lato sistema. Il confronto realmente significativo tra le schede emergerà solo negli stress test.
 
 \begin{figure}[htbp]
     \centering
@@ -217,7 +217,7 @@ Lo speedup relativo (Figura~\ref{fig:speedup_relativo}), calcolato rispetto alla
 \end{figure}
 
 \paragraph{Sintesi delle prestazioni medie}
-La Figura~\ref{fig:speedup_medio} offre una sintesi più immediata: il diagramma a barre riassume lo speedup medio di ciascuna macchina sull'intera suite ridotta, sempre rispetto alla baseline. La RTX 2060 si conferma la più rapida con un fattore medio di circa $4\times$, seguita dalla GTX 1660 Super ($\approx 3{,}4\times$) e dalla MX450 ($\approx 2{,}5\times$). Ribadiamo però che, trattandosi del regime overhead-bound, questi rapporti vanno letti come indicazioni di massima legate all'intero sistema, e non come misura della pura capacità di calcolo delle GPU.
+La Figura~\ref{fig:speedup_medio} offre una sintesi più immediata: il diagramma a barre riassume lo speedup medio di ciascuna macchina sull'intera suite ridotta, sempre rispetto alla baseline. La RTX 2060 risulta la più rapida (fattore medio $\approx 4{,}6\times$), ma è seguita a brevissima distanza dalla MX450 ($\approx 4{,}5\times$) e poi dalla GTX 1660 Super ($\approx 3{,}5\times$). Questo esito è emblematico del regime overhead-bound: la MX450, nettamente inferiore sulla carta, va quasi quanto la RTX 2060 semplicemente perché a questa scala contano l'efficienza dell'host e dei driver, non la potenza di calcolo della GPU. I rapporti vanno quindi letti come indicazioni legate all'intero sistema, e non come misura della capacità di calcolo delle schede.
 
 \begin{figure}[htbp]
     \centering
@@ -250,10 +250,12 @@ Il primo segnale di questo cambio di marcia si vede chiaramente nel grafico dei 
 
 I valori numerici corrispondenti (tempo dei soli kernel, in millisecondi) sono riportati in Tabella~\ref{tab:tempi}.
 
-\input{results_large/tabella_tempi.tex}
+\input{tabella_tempi.tex}
 
 \paragraph{Lo speedup reale tra le schede}
 I grafici dello speedup (Figure~\ref{fig:speedup_stress} e \ref{fig:speedup_medio_stress}) mostrano ora il \emph{vero} rapporto di forza tra i chip: la RTX 2060 è circa $3\times$ più veloce della baseline (GTX 1650 Max-Q), con GTX 1660 Super e MX450 in posizione intermedia. È istruttivo confrontare questo valore con quello della suite ridotta: lì lo speedup medio era addirittura un po' più alto ($\approx 4\times$), ma era un dato fuorviante, gonfiato dalle differenze di overhead tra gli host e non dalla potenza delle GPU. Qui, misurando il solo tempo dei kernel a pieno carico, il distacco riflette finalmente la reale capacità di calcolo, depurata dai costi fissi di avvio. Non è quindi la RTX 2060 ad aver ``rallentato'': è la misura ad essere diventata corretta.
+
+È inoltre significativo notare come lo speedup misurato coincida quasi esattamente con il rapporto teorico tra le potenze di calcolo delle schede: la RTX 2060 ($\sim 7{,}2$~TFLOPS in FP32) è circa $3\times$ più veloce della GTX 1650 Max-Q ($\sim 2{,}3$~TFLOPS), in linea con il rapporto atteso $7{,}2/2{,}3 \approx 3{,}1\times$. Questa corrispondenza conferma che la metrica del solo tempo dei kernel misura effettivamente la capacità computazionale delle GPU, e non l'overhead del sistema host.
 
 \begin{figure}[htbp]
      \centering

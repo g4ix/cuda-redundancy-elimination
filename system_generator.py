@@ -64,7 +64,7 @@ def parse_int_list(s: Optional[str], default: List[int]) -> List[int]:
 
 def main(argv: Optional[List[str]] = None) -> None:
         parser = argparse.ArgumentParser(description="Generatore di sistemi di disequazioni per benchmark")
-        parser.add_argument("--output-dir", "-o", default="benchmark", help="Directory di output")
+        parser.add_argument("--output-dir", "-o", default="benchmark/benchmark_small", help="Directory di output")
         parser.add_argument("--vars", help="Lista di numeri di variabili separati da virgola (es: 2,3,4)")
         parser.add_argument(
                 "--inequalities",

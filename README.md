@@ -38,7 +38,18 @@ NVCC_FLAGS = -rdc=true -arch=sm_61 -Isrc  # SM_61 per GTX 1080, Tesla P100, ecc.
 ```bash
 make
 ```
-Produce l'eseguibile `redundancy_checker`.
+Produce l'eseguibile `redundancy_checker` (kernel dominio con riduzione in shared memory).
+
+### Build per l'ablation study (shared memory vs warp shuffle)
+```bash
+make both
+```
+Produce **due** eseguibili con l'unica differenza nella riduzione del kernel dominio:
+
+- `redundancy_checker` — riduzione classica in **shared memory** (sequential addressing)
+- `redundancy_checker_shfl` — riduzione con **warp shuffle** (`__shfl_down_sync`), compilato con `-DUSE_SHFL_REDUCTION`
+
+Entrambe le versioni usano blocchi da 32 thread (un warp intero) per il kernel dominio, così l'unica variabile del confronto è la tecnica di riduzione. La versione attiva è indicata nell'output alla riga `Domain reduction: ...`. Il target `make shfl` costruisce solo la variante.
 
 ### Build con warning abilitati (sviluppo)
 ```bash
@@ -83,7 +94,7 @@ Testa tutte le coppie $(i,j)$: se $D_j$ è implicata da $D_i$ nel dominio, marca
 
 **Pattern CUDA:** 2D tiling, shared memory, loop unrolling.
 
-> **Nota pedagogica:** Vedi [DOMAIN_REDUNDANCY_PATTERN.md](DOMAIN_REDUNDANCY_PATTERN.md) per una spiegazione dettagliata del pattern di Parallel Reduction. Per una guida alle **tecniche CUDA generali** utilizzate, vedi [CUDA_TECHNIQUES_EXPLAINED.md](CUDA_TECHNIQUES_EXPLAINED.md) (spiegazione in parole semplici).
+> **Nota pedagogica:** Note più approfondite su questi pattern (Parallel Reduction, tecniche CUDA generali, ecc.) sono raccolte in [_archive/archive_md/](_archive/archive_md/).
 
 ### Formato del file di input
 
@@ -122,14 +133,57 @@ Il vincolo `[0]` (`x_0 >= 2`) è ridondante perché il vincolo `[1]` impone la c
 
 ## Benchmark
 
-I file in `benchmark/` coprono dimensioni sistematiche:
+I dataset sono divisi in due suite, ciascuna nella propria sottocartella di `benchmark/`:
 
-- **M** ∈ {2, 3, 4, 5} vincoli ridondanti inseriti
-- **N** ∈ {16, 32, 64, 128, 256, 512} disuguaglianze totali
+- **`benchmark/benchmark_small/`**: **M** ∈ {2, 3, 4, 5} vincoli, **N** ∈ {16, 32, 64, 128, 256, 512} disuguaglianze (regime overhead-bound, usato per il tempo end-to-end)
+- **`benchmark/benchmark_large/`**: **M** ∈ {2, 3} vincoli, **N** ∈ {1024, 2048, 4096, 8192, 16384} disuguaglianze (regime compute-bound, usato per il tempo dei soli kernel)
 
 ```bash
-./redundancy_checker benchmark/system_M04_N256.txt
+./redundancy_checker benchmark/benchmark_small/system_M04_N256.txt
 ```
+
+I file `system_*.txt` sono generati con [system_generator.py](system_generator.py) (vedi anche Sezione 5 della relazione per la lista completa delle opzioni):
+
+```bash
+python system_generator.py --vars 2,3,4,5 --inequalities 16,32,64,128,256,512 --seed 42
+```
+
+La raccolta dei tempi e la generazione dei grafici/tabelle di confronto avviene con [benchmark.py](benchmark.py):
+
+```bash
+# raccolta dati su questa macchina (suite piccola, default)
+python benchmark.py --machine <nome_macchina>
+
+# suite grande
+python benchmark.py --machine <nome_macchina> \
+    --benchmark-dir benchmark/benchmark_large --results-dir results/results_large
+
+# grafici + tabella LaTeX a partire dai CSV raccolti
+python benchmark.py --plots --results-dir results/results_small --plots-dir plots/plots_small --metric total
+python benchmark.py --plots --results-dir results/results_large --plots-dir plots/plots_large --metric kernel
+```
+
+I CSV grezzi finiscono in `results/results_small/` e `results/results_large/`, i grafici PNG e la tabella LaTeX riassuntiva in `plots/plots_small/` e `plots/plots_large/`.
+
+### Ablation study: riduzione shared memory vs warp shuffle
+
+Confronto delle due implementazioni della riduzione nel kernel dominio, **sulla stessa GPU** (non serve il confronto tra macchine). Ogni run stampa `Domain kernel time (ms)`, che `benchmark.py` salva nella colonna `Domain_ms`: è la metrica giusta per questo confronto, perché sul tempo totale la differenza è mascherata dal kernel a coppie (il vero collo di bottiglia).
+
+```bash
+make both
+
+# due run sulla stessa scheda, con etichette diverse (es. gtx1660s)
+python benchmark.py --machine gtx1660s_shared --binary ./redundancy_checker \
+    --results-dir results/results_ablation
+python benchmark.py --machine gtx1660s_shfl   --binary ./redundancy_checker_shfl \
+    --results-dir results/results_ablation
+
+# grafici/tabella sul tempo del SOLO kernel dominio
+python benchmark.py --plots --results-dir results/results_ablation \
+    --plots-dir plots/plots_ablation --metric domain
+```
+
+Con la suite piccola (R ∈ {2,3,4,5}) il tempo del kernel dominio è dominato dall'overhead di lancio e la differenza tra le due versioni risulta piccola: il valore dell'esperimento è mostrare la tecnica del warp shuffle e discutere *perché* qui incide poco (kernel non collo di bottiglia, R minimo). La correttezza va verificata a parte con `validate_tests.py --binary ./redundancy_checker_shfl`.
 
 ---
 
@@ -137,13 +191,23 @@ I file in `benchmark/` coprono dimensioni sistematiche:
 
 ```
 src/
-  cuda_solver.cu   # Kernel CUDA + main (trasposizione coalesced, shared memory)
-  utils.c/.h       # I/O e gestione memoria host
-test/              # Casi di test piccoli e verificabili a mano
-benchmark/         # Dataset per misurare le performance
-data/              # Dataset aggiuntivi
-analysis.ipynb     # Notebook di analisi dei risultati
-improvements.md    # Note sulle ottimizzazioni implementate
+  cuda_solver.cu     # Kernel CUDA + main (trasposizione coalesced, shared memory, i tre kernel)
+  utils.c/.h         # I/O da file e gestione memoria host (pinned memory)
+test/                # Casi di test piccoli con esito atteso noto, verificabili a mano
+run_tests.sh/.bat    # Esegue il binario su tutti i test/ e lancia validate_tests.py
+validate_tests.py    # Confronta l'output del binario con gli esiti attesi (PASS/FAIL)
+system_generator.py  # Generatore di sistemi di disequazioni casuali per i benchmark
+benchmark.py         # Raccolta tempi su una macchina + grafici/tabella di confronto tra macchine
+benchmark/           # Dataset di input per i benchmark
+  benchmark_small/     # Suite piccola (N fino a 512)
+  benchmark_large/     # Suite grande / stress test (N fino a 16384)
+results/             # CSV grezzi prodotti da benchmark.py (uno per macchina) + tabelle riassuntive
+  results_small/
+  results_large/
+plots/               # Grafici PNG prodotti da benchmark.py a partire dai CSV in results/
+  plots_small/
+  plots_large/
+relazione/           # Relazione del progetto in LaTeX (sorgenti, immagini, PDF compilato)
 Makefile
 ```
 
@@ -157,6 +221,7 @@ Makefile
 4. **Accesso coalescente** alla global memory usando la matrice trasposta $A^T$
 5. **Race condition benigna** sulla scrittura di `IsRedundant`: più thread possono scrivere `true` sulla stessa cella senza danni
 6. **Pinned memory** su host per transfer veloce PCIe tra CPU e GPU
+7. **Warp shuffle** (`__shfl_down_sync`) come variante della riduzione nel kernel dominio, senza shared memory né `__syncthreads` (vedi *Ablation study*)
 
 ---
 

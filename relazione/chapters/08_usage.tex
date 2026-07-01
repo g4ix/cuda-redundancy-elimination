@@ -1,0 +1,50 @@
+\section{Utilizzo}
+
+In questa sezione riassumiamo il flusso di lavoro effettivamente seguito, dalla compilazione del programma fino alla produzione dei grafici di confronto tra le macchine.
+
+\paragraph{Compilazione ed esecuzione}
+
+La compilazione avviene tramite il \texttt{Makefile}: il comando \texttt{make} produce l'eseguibile \texttt{redundancy\_checker}. Il programma viene poi invocato passando un singolo file di input, nel formato descritto nella Sezione~4:
+
+\begin{verbatim}
+./redundancy_checker <file_input>
+\end{verbatim}
+
+e stampa a video il sistema ridotto, gli indici dei vincoli ridondanti, i tempi (kernel ed end-to-end) e l'occupazione di memoria stimata.
+
+\paragraph{Test di correttezza}
+
+Per verificare la correttezza dell'output abbiamo predisposto i casi di test nella cartella \texttt{test/}, ciascuno con il risultato atteso noto. Lo script \texttt{\/run\_tests.sh} esegue il programma su tutti questi casi, ne salva l'output in \texttt{out/} e lancia automaticamente \texttt{validate\_tests.py}, che confronta i vincoli marcati come ridondanti con i valori attesi e riporta un esito PASS/FAIL per ogni test.
+
+\paragraph{Benchmark e grafici di confronto}
+
+La raccolta dei dati avviene tramite lo script \texttt{benchmark.py}. Su ciascuna macchina si esegue il binario su tutta la suite (ripetendo ogni misura e tenendo la mediana) indicando un nome identificativo della macchina:
+
+\begin{verbatim}
+python benchmark.py --machine rtx2060
+\end{verbatim}
+
+Questo salva \texttt{results/results\_small/benchmark\_rtx2060.csv}. Per la suite a grande scala si indicano le cartelle dedicate:
+
+\begin{verbatim}
+python benchmark.py --machine rtx2060 \
+    --benchmark-dir benchmark/benchmark_large --results-dir results/results_large
+\end{verbatim}
+
+Una volta raccolti i file CSV di tutte le macchine, una sola esecuzione produce i grafici di confronto e la tabella riassuntiva in formato \LaTeX:
+
+\begin{verbatim}
+# suite piccola (tempo end-to-end)
+python benchmark.py --plots --results-dir results/results_small \
+    --plots-dir plots/plots_small --metric total
+
+# suite grande (tempo dei soli kernel)
+python benchmark.py --plots --results-dir results/results_large \
+    --plots-dir plots/plots_large --metric kernel
+\end{verbatim}
+
+I grafici vengono salvati nelle cartelle \texttt{plots/plots\_small/} e \texttt{plots/plots\_large/}, mentre la tabella dei tempi è salvata nella corrispondente cartella dei risultati.
+
+\paragraph{Pulizia}
+
+Infine, il comando \texttt{make clean} rimuove i file generati dalla compilazione e gli output dei test.
