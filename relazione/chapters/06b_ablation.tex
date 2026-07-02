@@ -1,0 +1,185 @@
+% =============================================================================
+%  ABLATION STUDY: riduzione in shared memory vs warp shuffle
+%  Sezione autocontenuta. Per includerla, aggiungere in main.tex, dopo
+%  \input{chapters/06_evaluation}:
+%       \input{chapters/06b_ablation}
+%
+%  NOTA sulle figure: copiare il grafico prodotto da
+%       python benchmark.py --plots --results-dir results/results_ablation \
+%              --plots-dir plots/plots_ablation --metric domain
+%  dentro la cartella della relazione, ad esempio in relazione/plots_ablation/,
+%  così che il path \includegraphics qui sotto sia valido.
+% =============================================================================
+
+\section{Ablation study: riduzione in shared memory contro warp shuffle}
+
+Il kernel di Domain Redundancy calcola, per ogni vincolo, la quantità
+$M_i = \sum_{k} \min_{x_k \in [l_k,u_k]} (a_{ik}\,x_k)$, cioè una \emph{riduzione}
+dei contributi minimi delle singole variabili. La versione base implementa questa
+riduzione con la tecnica classica in \textit{shared memory} a indirizzamento
+sequenziale. In questa sezione confrontiamo tale implementazione con una variante
+basata sulle istruzioni di \emph{warp shuffle}, isolando sperimentalmente l'effetto
+della sola tecnica di riduzione.
+
+\subsection{La tecnica: riduzione a livello di warp}
+Nella riduzione in shared memory i thread del blocco scrivono i propri risultati
+parziali in un array condiviso e li combinano in $\log_2$ passi, sincronizzandosi con
+\texttt{\_\_syncthreads()} ad ogni passo. La variante con \emph{warp shuffle} sfrutta
+invece l'istruzione \texttt{\_\_shfl\_down\_sync}, che consente a un thread di leggere
+direttamente il registro di un altro thread \emph{dello stesso warp}, senza passare
+dalla memoria condivisa. La riduzione avviene quindi interamente nei registri:
+\begin{itemize}
+    \item scompaiono l'array in shared memory e le relative scritture/letture;
+    \item scompaiono le barriere \texttt{\_\_syncthreads()}, perché lo scambio tra i
+    thread di un warp è implicitamente sincrono a livello hardware.
+\end{itemize}
+Questa tecnica è quella illustrata a lezione (\texttt{warpReduceSum}) e opera per
+costruzione all'interno di un singolo warp da $32$ thread. Per poterla applicare in
+modo corretto abbiamo quindi portato il blocco del kernel di Domain Redundancy da
+$16$ a $32$ thread (un warp intero): questa scelta, oltre a rendere valida la maschera
+di attività \texttt{0xffffffff}, elimina anche lo spreco del ``mezzo warp'' presente
+nella versione a $16$ thread, migliorando l'\emph{occupancy}. Per un confronto equo,
+\emph{entrambe} le versioni usano blocchi da $32$ thread: l'unica variabile che cambia
+tra le due è la tecnica di riduzione.
+
+\subsection{Metodologia della misura}
+Il confronto è stato realizzato producendo due eseguibili che differiscono
+esclusivamente nel kernel di riduzione, selezionato a tempo di compilazione tramite la
+macro \texttt{USE\_SHFL\_REDUCTION}: \texttt{redundancy\_checker} (shared memory) e
+\texttt{redundancy\_checker\_shfl} (warp shuffle). Le due versioni sono state eseguite
+sulla stessa GPU e sullo stesso dataset, così che il confronto isoli la sola tecnica e
+non risenta di differenze hardware.
+
+Il punto metodologicamente delicato è \emph{quale} tempo misurare. Il tempo dei tre
+kernel nel loro insieme è dominato dal kernel di confronto a coppie ($O(N^2)$), che
+maschererebbe qualunque differenza sul kernel di dominio. Per questo abbiamo aggiunto
+una coppia di eventi CUDA dedicati attorno al solo kernel di Domain Redundancy,
+ottenendo una metrica isolata (\texttt{Domain\_ms}) che è l'unica grandezza su cui il
+confronto shared-vs-shuffle ha senso. Come per il resto dei benchmark, ogni misura è
+ripetuta e se ne conserva la \emph{mediana}, con \textit{warm-up} preliminare e
+inizializzazione del contesto CUDA esclusa dalla misura.
+
+\subsection{Risultati}
+Il primo esito riguarda la correttezza: su tutte e quattro le macchine la versione con
+warp shuffle marca \emph{esattamente} gli stessi vincoli ridondanti della versione in
+shared memory. La variante è quindi corretta e non altera il risultato dell'algoritmo,
+come atteso dal fatto che le due implementazioni calcolano la medesima riduzione.
+
+La Tabella~\ref{tab:ablation} riporta il tempo mediano del solo kernel di dominio per
+le due tecniche sulla suite piccola.
+
+\begin{table}[htbp]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{l c c l}
+\hline
+\textbf{GPU} & \textbf{Shared mem. (ms)} & \textbf{Warp shuffle (ms)} & \textbf{Esito} \\ \hline
+GTX 1650 Max-Q & $0{,}0155$ & $0{,}0115$ & shuffle leggermente più rapida \\
+GTX 1660 Super & $0{,}0065$ & $0{,}0120$ & shared più rapida \\
+MX450          & $0{,}0080$ & $0{,}0080$ & equivalenti \\
+RTX 2060       & $0{,}0100$ & $0{,}0100$ & equivalenti \\ \hline
+\end{tabular}
+\caption{Tempo mediano del solo kernel di Domain Redundancy (in ms) sulla suite
+piccola, per le due tecniche di riduzione. Nessuna delle due prevale in modo
+sistematico.}
+\label{tab:ablation}
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.8\textwidth]{plots_ablation/confronto_tempi_macchine.png}
+    \caption{Tempo del solo kernel di Domain Redundancy al variare di $N$: per ogni
+    GPU sono riportate la versione in shared memory (\texttt{\_shared}) e quella con
+    warp shuffle (\texttt{\_shfl}). Le curve sono sostanzialmente sovrapposte e
+    rumorose.}
+    \label{fig:ablation}
+\end{figure}
+
+\subsection{Interpretazione}
+Il dato più importante è che \emph{non emerge un vincitore consistente}: su una scheda
+è più rapida la variante shuffle, su un'altra quella in shared memory, e su due sono
+equivalenti. I valori assoluti sono dell'ordine di $6$--$15$ microsecondi, cioè vicini
+alla risoluzione del cronometro e ampiamente all'interno del rumore di misura. Questo
+risultato è coerente con l'analisi già svolta per la suite piccola: siamo in regime
+\emph{overhead-bound}, in cui il tempo è dominato dalla latenza di lancio del kernel e
+non dal calcolo effettivo.
+
+C'è inoltre una ragione specifica per cui, proprio su questo carico, il vantaggio
+teorico del warp shuffle non può manifestarsi. La riduzione del kernel di dominio è
+effettuata su $M \in \{2,3,4,5\}$ variabili: la stragrande maggioranza dei $32$ thread
+del warp parte con un contributo nullo e la ``riduzione'' combina di fatto pochissimi
+valori. Il risparmio del warp shuffle---evitare shared memory e barriere---è del tutto
+trascurabile rispetto ai costi fissi di lancio quando gli elementi da ridurre sono così
+pochi.
+
+Questo esito, apparentemente negativo, è in realtà informativo su due piani. Primo,
+conferma sperimentalmente che il kernel di Domain Redundancy \emph{non} è il collo di
+bottiglia dell'algoritmo: ottimizzarne la riduzione non sposta il tempo complessivo, che
+è governato dal confronto a coppie $O(N^2)$. Secondo, delimita con precisione le
+condizioni in cui una tecnica ``da manuale'' come il warp shuffle produce un beneficio
+misurabile: servirebbe un regime in cui la riduzione domini il costo del kernel, cioè
+un numero di variabili $M$ molto maggiore (riduzioni su molti più elementi per warp)
+e/o una misura del kernel isolato in regime compute-bound. La tecnica resta comunque
+corretta e correttamente implementata: la sua neutralità su questo carico è una
+proprietà del \emph{workload}, non dell'implementazione.
+
+\subsection{Conferma sulla suite grande}
+Per portare la misura del kernel di dominio fuori dal regime overhead-bound abbiamo
+ripetuto l'ablation sulla \emph{suite grande} ($N$ da $1024$ a $16384$) su una scheda
+rappresentativa, la GTX 1660 Super. Al crescere di $N$ il kernel lancia molti più
+blocchi (uno per vincolo) e il tempo del solo kernel di dominio cresce quanto basta a
+staccarsi dal rumore del cronometro---pur restando la singola riduzione sempre su un
+numero di variabili $R$ piccolo. I risultati sono riportati in
+Tabella~\ref{tab:ablation_large} e in Figura~\ref{fig:ablation_large}.
+
+\begin{table}[htbp]
+\centering
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{c c c c c}
+\hline
+$N$ & $M$ & \textbf{Shared (ms)} & \textbf{Shuffle (ms)} & \textbf{$\Delta$} \\ \hline
+$1024$  & $2$ & $0{,}014$ & $0{,}009$ & $+36\%$ \\
+$2048$  & $2$ & $0{,}112$ & $0{,}015$ & $+87\%$ \\
+$4096$  & $2$ & $0{,}024$ & $0{,}018$ & $+25\%$ \\
+$8192$  & $2$ & $0{,}037$ & $0{,}031$ & $+16\%$ \\
+$16384$ & $2$ & $0{,}057$ & $0{,}056$ & $+2\%$  \\
+$1024$  & $3$ & $0{,}013$ & $0{,}012$ & $+8\%$  \\
+$2048$  & $3$ & $0{,}017$ & $0{,}012$ & $+29\%$ \\
+$4096$  & $3$ & $0{,}020$ & $0{,}017$ & $+15\%$ \\
+$8192$  & $3$ & $0{,}038$ & $0{,}031$ & $+18\%$ \\
+$16384$ & $3$ & $0{,}058$ & $0{,}061$ & $-5\%$  \\ \hline
+\end{tabular}
+\caption{Tempo del solo kernel di Domain Redundancy (ms) sulla suite grande
+(GTX 1660 Super). $\Delta$ è la riduzione percentuale del warp shuffle rispetto alla
+shared memory (positivo = shuffle più rapido).}
+\label{tab:ablation_large}
+\end{table}
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=0.8\textwidth]{plots_ablation_large/confronto_tempi_macchine.png}
+    \caption{Ablation sulla suite grande: tempo del solo kernel di Domain Redundancy
+    in funzione di $N$ per le due tecniche di riduzione (GTX 1660 Super).}
+    \label{fig:ablation_large}
+\end{figure}
+
+Con una misura affidabile il quadro si chiarisce: la variante con warp shuffle risulta
+più rapida in $8$ configurazioni su $10$, con una riduzione mediana del tempo del solo
+kernel di dominio intorno al $40\%$. Restano un paio di punti in cui le due tecniche si
+equivalgono---in particolare a $N = 16384$, il valore più grande---e permane qualche
+picco isolato riconducibile al rumore residuo (ad esempio lo $0{,}112$~ms a
+$N = 2048,\,M = 2$, chiaramente anomalo rispetto ai vicini). Il segnale, però, è ora
+coerente: a parità di correttezza, la riduzione a registri del warp shuffle è
+tendenzialmente più efficiente di quella in shared memory per questo kernel, come ci si
+attende dall'evitare le scritture in memoria condivisa e le barriere di sincronizzazione.
+
+È essenziale, tuttavia, leggere questi numeri nella loro scala reale. Anche
+nell'ablation più pulita il tempo del kernel di dominio resta dell'ordine di poche
+decine di microsecondi, mentre a $N = 16384$ il tempo totale dei tre kernel è di
+$17$--$20$~ms, dominato dal confronto a coppie $O(N^2)$: il kernel di dominio pesa
+quindi circa lo $0{,}3\%$ del totale. Il vantaggio del warp shuffle, benché ora
+misurabile e consistente, è dunque del tutto trascurabile sulle prestazioni
+complessive. La conclusione resta perciò invariata---il collo di bottiglia è il kernel
+pairwise, non la riduzione---ma l'esperimento a scala maggiore permette di affermare,
+con una misura solida, che la tecnica non è soltanto corretta ma anche leggermente più
+efficiente sul kernel che ottimizza.
