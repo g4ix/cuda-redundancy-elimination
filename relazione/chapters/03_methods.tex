@@ -11,7 +11,7 @@ L'algoritmo è stato suddiviso in tre fasi principali, eseguite nell'ordine segu
 
 \subsection{Trasposizione della matrice dei coefficienti}
 
-La matrice dei coefficienti $A \in \mathbb{R}^{n \times r}$ viene inizialmente copiata sulla GPU in formato row-major. Prima del calcolo principale, essa viene trasposta con un kernel dedicato, ottenendo una rappresentazione $A^T$ più favorevole agli accessi in memoria durante il kernel di confronto pairwise.
+La matrice dei coefficienti $A \in \mathbb{R}^{n \times r}$ viene inizialmente copiata sulla GPU in formato row-major. Prima del calcolo principale, essa viene trasposta con un kernel dedicato che segue lo schema classico di trasposizione coalescente~\cite{harris_transpose}, ottenendo una rappresentazione $A^T$ più favorevole agli accessi in memoria durante il kernel di confronto pairwise.
 
 La trasposizione utilizza:
 \begin{itemize}
@@ -31,7 +31,9 @@ Prima del test pairwise viene lanciato un kernel di \emph{Domain Redundancy} che
     \item \textbf{riduzione ad albero logaritmico:} le somme parziali, salvate in memoria condivisa, vengono combinate dimezzando a ogni passo il numero di thread attivi, fino a ottenere il totale in $O(\log \texttt{DOMAIN\_BLOCK\_DIM})$ passi;
     \item \textbf{scrittura del risultato:} il solo thread $0$ confronta il minimo con $c_i$ e, se $M_i \ge c_i$, marca il vincolo come ridondante.
 \end{enumerate}
-Il Parallel Reduction è un pattern cruciale in CUDA poiché combina $N$ valori in $O(\log N)$ passi sfruttando la parallelizzazione massiva, ed è uno dei pattern fondamentali dei corsi di programmazione GPU. Il blocco è dimensionato su un warp intero ($32$ thread): oltre a evitare lo spreco di mezzo warp, questo rende possibile una variante equivalente della riduzione basata su \emph{warp shuffle}, che confrontiamo con quella in shared memory nell'\emph{ablation study} dedicato.
+Il Parallel Reduction è un pattern cruciale in CUDA poiché combina $N$ valori in $O(\log N)$ passi sfruttando la parallelizzazione massiva, ed è uno dei pattern fondamentali della programmazione GPU~\cite{harris_reduction,kirkhwu}; la variante a indirizzamento sequenziale qui adottata è quella raccomandata per evitare i bank conflict~\cite{harris_reduction}. Il blocco è dimensionato su un warp intero ($32$ thread): oltre a evitare lo spreco di mezzo warp, questo rende possibile una variante equivalente della riduzione basata su \emph{warp shuffle}, che confrontiamo con quella in shared memory nell'\emph{ablation study} dedicato.
+
+Va osservato che in questo kernel la lettura di $A^T$ \emph{non} è coalescente: i thread di uno stesso blocco leggono la colonna $i$ della trasposta con stride $N$. La trasposizione è infatti pensata per il kernel pairwise, dove il beneficio sugli accessi è determinante; per il solo kernel di dominio sarebbe stata più favorevole la matrice originale in formato row-major (accessi contigui per thread consecutivi). L'impatto pratico è trascurabile, dato che il kernel di dominio elabora poche variabili per vincolo e non costituisce il collo di bottiglia dell'algoritmo.
 
 \subsection{Kernel pairwise di verifica della ridondanza}
 Il kernel pairwise assegna a ciascun thread una coppia $(i,j)$ di disequazioni. Per quella coppia, il thread:
@@ -65,7 +67,7 @@ L'uso della barriera \texttt{\_\_syncthreads()} viene impiegato in due punti del
 shared memory, per garantire che il tile sia interamente disponibile prima dell'inizio del calcolo, e al termine dell'elaborazione matematica, per evitare che i thread più veloci sovrascrivano in modo prematuro la memoria condivisa con il tile successivo.
 
 \paragraph{Accessi coalesced e Broadcast}
-La trasposizione preventiva della matrice garantisce che gli indici di colonna (\texttt{col\_i} e \texttt{col\_j}), calcolati utilizzando \texttt{threadIdx.x}, mappino letture adiacenti in memoria globale. Questo permette transazioni coalesced. Inoltre, durante la fase di calcolo, la lettura di \texttt{s\_A\_j[k\_local][ty]} sfrutta il meccanismo hardware di broadcast, poiché tutti i thread del warp (che condividono la stessa coordinata \texttt{ty}) accedono simultaneamente al medesimo banco di memoria condivisa senza generare conflitti.
+La trasposizione preventiva della matrice garantisce che gli indici di colonna (\texttt{col\_i} e \texttt{col\_j}), calcolati utilizzando \texttt{threadIdx.x}, mappino letture adiacenti in memoria globale. Questo permette transazioni coalesced, condizione chiave per sfruttare la banda della memoria globale~\cite{bestpractices,cudaguide}. Inoltre, durante la fase di calcolo, la lettura di \texttt{s\_A\_j[k\_local][ty]} sfrutta il meccanismo hardware di broadcast, poiché tutti i thread del warp (che condividono la stessa coordinata \texttt{ty}) accedono simultaneamente al medesimo banco di memoria condivisa senza generare conflitti.
 
 \paragraph{Loop unrolling}
 Nel ciclo interno preposto al calcolo delle differenze \texttt{d\_k} e all'aggiornamento della variabile \texttt{M}, viene utilizzata la direttiva \texttt{\#pragma unroll}. Sebbene il limite effettivo del ciclo (\texttt{k\_max}) sia determinato a runtime, esso è limitato superiormente dalla costante \texttt{BLOCK\_DIM}: la direttiva suggerisce quindi al compilatore di srotolare il ciclo fino a tale limite, riducendo l'overhead di salto condizionato e favorendo l'uso delle pipeline aritmetiche (ILP).

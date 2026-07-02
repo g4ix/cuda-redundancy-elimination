@@ -104,8 +104,10 @@ __global__ void DomainRedundancyKernel(const float* __restrict__ A_transposed_de
     // ---  SHARED MEMORY PER PARALLEL REDUCTION ---
     __shared__ float s_partial[DOMAIN_BLOCK_DIM];
 
-    // --- FASE 1: Coalesced read ---
-    // Ogni thread somma i contributi di R/DOMAIN_BLOCK_DIM variabili
+    // --- FASE 1: Accumulo parziale ---
+    // Ogni thread somma i contributi di R/DOMAIN_BLOCK_DIM variabili.
+    // NB: la lettura di A^T qui e' non coalescente (colonna i, stride N);
+    // la trasposizione serve al kernel pairwise, non a questo kernel.
     float local_sum = 0.0f;
 
     #pragma unroll 4

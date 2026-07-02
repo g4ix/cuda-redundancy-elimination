@@ -14,6 +14,9 @@ TARGET = redundancy_checker
 # Variante con riduzione a warp shuffle (ablation study)
 TARGET_SHFL = redundancy_checker_shfl
 
+# Baseline CPU sequenziale (confronto speedup GPU vs seriale)
+TARGET_CPU = redundancy_checker_cpu
+
 # Source files
 C_SRCS = src/utils.c
 CU_SRCS = src/cuda_solver.cu
@@ -31,7 +34,7 @@ TEST_FILES = $(wildcard $(TEST_DIR)/*.txt)
 # Output files
 OUTPUT_FILES = $(patsubst $(TEST_DIR)/%.txt,$(OUTPUT_DIR)/%_out.txt,$(TEST_FILES))
 
-.PHONY: all clean demo shfl both
+.PHONY: all clean demo shfl both cpu
 
 all: $(TARGET)
 
@@ -52,6 +55,12 @@ $(TARGET_SHFL): src/utils.o src/cuda_solver_shfl.o
 
 src/cuda_solver_shfl.o: src/cuda_solver.cu
 	$(NVCC) $(NVCC_FLAGS) -DUSE_SHFL_REDUCTION -c $< -o $@
+
+# --- Baseline CPU (C puro, nessuna dipendenza da CUDA) ---
+cpu: $(TARGET_CPU)
+
+$(TARGET_CPU): src/cpu_solver.c
+	$(CC) -std=c99 -Wall -O3 -o $@ $<
 
 # Compile source files to object files
 src/%.o: src/%.cu
@@ -75,5 +84,5 @@ $(OUTPUT_DIR)/%_out.txt: $(TEST_DIR)/%.txt $(TARGET) | $(OUTPUT_DIR)
 # Clean up generated files
 clean:
 	@echo "Cleaning up..."
-	rm -f $(OBJS) $(TARGET) $(TARGET_SHFL) src/cuda_solver_shfl.o
+	rm -f $(OBJS) $(TARGET) $(TARGET_SHFL) $(TARGET_CPU) src/cuda_solver_shfl.o
 	rm -rf $(OUTPUT_DIR)

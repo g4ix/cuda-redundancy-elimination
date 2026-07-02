@@ -25,7 +25,7 @@ della sola tecnica di riduzione.
 Nella riduzione in shared memory i thread del blocco scrivono i propri risultati
 parziali in un array condiviso e li combinano in $\log_2$ passi, sincronizzandosi con
 \texttt{\_\_syncthreads()} ad ogni passo. La variante con \emph{warp shuffle} sfrutta
-invece l'istruzione \texttt{\_\_shfl\_down\_sync}, che consente a un thread di leggere
+invece l'istruzione \texttt{\_\_shfl\_down\_sync}~\cite{lin_warp,cudaguide}, che consente a un thread di leggere
 direttamente il registro di un altro thread \emph{dello stesso warp}, senza passare
 dalla memoria condivisa. La riduzione avviene quindi interamente nei registri:
 \begin{itemize}
@@ -165,7 +165,8 @@ shared memory (positivo = shuffle più rapido).}
 
 Con una misura affidabile il quadro si chiarisce: la variante con warp shuffle risulta
 più rapida in $8$ configurazioni su $10$, con una riduzione mediana del tempo del solo
-kernel di dominio intorno al $40\%$. Restano un paio di punti in cui le due tecniche si
+kernel di dominio intorno al $17\%$ (media $23\%$, con punte fino all'$87\%$ nel punto
+anomalo discusso sotto). Restano un paio di punti in cui le due tecniche si
 equivalgono---in particolare a $N = 16384$, il valore più grande---e permane qualche
 picco isolato riconducibile al rumore residuo (ad esempio lo $0{,}112$~ms a
 $N = 2048,\,M = 2$, chiaramente anomalo rispetto ai vicini). Il segnale, però, è ora

@@ -192,6 +192,16 @@ Per capire davvero come si comporta l'algoritmo, abbiamo diviso i benchmark in d
     \item \textbf{Stress test:} una volta analizzato il comportamento di base, siamo passati a test decisamente più pesanti. Abbiamo spinto le disequazioni fino a $N = 16384$ (con $M = 2$ e $3$) per far emergere i veri colli di bottiglia dell'hardware.
 \end{itemize}
 
+\paragraph{Nota sulla ridondanza delle istanze generate}
+Con un numero così ridotto di variabili ($M \le 5$) e coefficienti casuali, le istanze
+generate risultano fortemente degeneri rispetto alla ridondanza: la quasi totalità dei
+vincoli viene marcata come ridondante (ad esempio $16363$ su $16384$ nell'istanza più
+grande). Ai fini delle misure questo è irrilevante, perché il kernel pairwise esegue
+comunque tutti i confronti $O(N^2)$ indipendentemente dall'esito: il costo non dipende
+dal numero di vincoli marcati. I conteggi di ridondanza su queste istanze non vanno
+però letti come rappresentativi di problemi reali, coerentemente con l'osservazione
+sulla feasibilità discussa nella Sezione~5.
+
 Di seguito vengono discussi i risultati principali emersi dai benchmark.
 
 \subsubsection{Test su piccola scala}
@@ -279,4 +289,72 @@ Infine, il grafico sulla memoria (Figura~\ref{fig:memoria_stress}) conferma la s
      \includegraphics[width=0.8\textwidth]{plots_large/memoria_vs_N.png}
      \caption{Occupazione della memoria GPU negli stress test: crescita lineare in $N$, trascurabile rispetto alla VRAM.}
      \label{fig:memoria_stress}
+\end{figure}
+
+\subsubsection{Confronto con il baseline sequenziale su CPU}
+
+I confronti fin qui presentati misurano le GPU \emph{tra loro}, ma non dicono ancora
+quanto si guadagni rispetto a un'esecuzione seriale: per quantificarlo, l'algoritmo è
+stato reimplementato come \emph{baseline sequenziale} in C puro
+(\texttt{src/cpu\_solver.c}, target \texttt{make cpu}), su un singolo thread e senza
+alcuna dipendenza da CUDA. Il baseline replica esattamente la semantica della versione
+GPU: stesse due fasi di test (Domain Redundancy e Pairwise), stessi criteri numerici e
+stesso trattamento dei vincoli mutuamente implicati. La trasposizione è omessa perché
+su CPU l'accesso row-major alla matrice è già cache-friendly. La correttezza è stata
+verificata sia sui casi di test sia sull'intera suite grande: il baseline marca
+\emph{esattamente} gli stessi vincoli ridondanti di tutte e quattro le configurazioni GPU.
+
+La misura è metodologicamente omogenea a quella delle GPU: si cronometra il solo tempo
+di calcolo (l'equivalente del tempo dei soli kernel, quindi al netto dei trasferimenti
+PCIe, che peraltro la CPU non paga), con mediana su $5$ ripetizioni. Il processore
+utilizzato è il Ryzen~5~3600, cioè la CPU host della Macchina~2
+(Tabella~\ref{tab:macchina2}).
+
+\begin{table}[htbp]
+\centering
+\renewcommand{\arraystretch}{1.3}
+\begin{tabular}{l r r r r}
+\hline
+ & \multicolumn{2}{c}{$M=2$} & \multicolumn{2}{c}{$M=3$} \\
+\textbf{Dispositivo} & \textbf{Tempo (ms)} & \textbf{Speedup} & \textbf{Tempo (ms)} & \textbf{Speedup} \\ \hline
+Ryzen 5 3600 (1 thread) & $3520{,}2$ & $1\times$   & $4277{,}4$ & $1\times$   \\
+GTX 1650 Max-Q          & $33{,}0$   & $107\times$ & $40{,}6$   & $105\times$ \\
+MX450                   & $30{,}8$   & $114\times$ & $36{,}2$   & $118\times$ \\
+GTX 1660 Super          & $18{,}1$   & $195\times$ & $20{,}3$   & $211\times$ \\
+RTX 2060                & $10{,}9$   & $324\times$ & $12{,}9$   & $331\times$ \\ \hline
+\end{tabular}
+\caption{Tempo di calcolo a $N=16384$ e speedup rispetto al baseline sequenziale su CPU
+(tempo dei soli kernel per le GPU, solo calcolo per la CPU; mediana di $5$ ripetizioni).}
+\label{tab:cpu_baseline}
+\end{table}
+
+I risultati a $N = 16384$ (Tabella~\ref{tab:cpu_baseline} e
+Figure~\ref{fig:tempi_cpu_vs_gpu},~\ref{fig:speedup_cpu_vs_gpu}) mostrano che il tempo
+CPU cresce con la stessa pendenza quadratica $O(N^2)$ delle GPU, ma su una scala
+completamente diversa: il baseline impiega $3{,}5$--$4{,}3$ secondi dove le GPU restano
+tra gli $11$ e i $41$ millisecondi. Lo speedup della parallelizzazione va quindi da
+circa $105\times$ (GTX 1650 Max-Q) a circa $330\times$ (RTX 2060), e perfino la MX450
+--- la scheda più modesta del confronto --- supera il baseline di oltre $110\times$.
+Lo speedup cresce con $N$ e si assesta su un asintoto una volta che la GPU è a pieno
+carico, coerentemente con la transizione al regime compute-bound già discussa.
+Includere nella misura anche la copia dei risultati device--host non cambierebbe il
+quadro: a queste dimensioni il trasferimento è marginale rispetto al calcolo. Questo
+confronto completa l'analisi delle prestazioni: i due ordini di grandezza di distanza
+tra CPU e GPU rappresentano il beneficio netto della parallelizzazione dell'algoritmo,
+al di là delle differenze tra le singole schede.
+
+\begin{figure}[htbp]
+     \centering
+     \includegraphics[width=0.8\textwidth]{plots_cpu_vs_gpu/confronto_tempi_macchine.png}
+     \caption{Tempi di calcolo (scala log-log) delle quattro GPU e del baseline
+     sequenziale su CPU (Ryzen 5 3600, singolo thread) sulla suite grande.}
+     \label{fig:tempi_cpu_vs_gpu}
+\end{figure}
+
+\begin{figure}[htbp]
+     \centering
+     \includegraphics[width=1\textwidth]{plots_cpu_vs_gpu/confronto_speedup_macchine.png}
+     \caption{Speedup delle GPU rispetto al baseline sequenziale su CPU in funzione di
+     $N$: crescita iniziale e assestamento asintotico a GPU satura.}
+     \label{fig:speedup_cpu_vs_gpu}
 \end{figure}

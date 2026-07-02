@@ -44,9 +44,9 @@ def find_binary():
 
 def parse_output(output):
     m_nm = re.search(r"Number of inequalities: (\d+).*?Number of variables: (\d+)", output, re.DOTALL)
-    m_time = re.search(r"Total elapsed time \(GPU computation\): ([\d.]+) ms", output)
+    m_time = re.search(r"Total elapsed time \((?:GPU|CPU) computation\): ([\d.]+) ms", output)
     m_red = re.search(r"Total redundant inequalities: (\d+) / (\d+)", output)
-    m_mem = re.search(r"GPU memory usage: (\d+) B", output)
+    m_mem = re.search(r"(?:GPU|CPU) memory usage: (\d+) B", output)
     m_k = re.search(r"Kernel time \(ms\): ([\d.]+)", output)
     m_dom = re.search(r"Domain kernel time \(ms\): ([\d.]+)", output)
     if not (m_nm and m_time and m_red and m_mem):
@@ -172,7 +172,7 @@ def make_plots(results_dir, plots_dir, metric_choice="auto"):
         ax.set_yscale("log")
     g.set_axis_labels("Numero di disequazioni (N)", ylabel)
     g.set_titles("M = {col_name} variabili")
-    g.fig.suptitle("Tempi GPU per macchina (log-log)", y=1.03, fontsize=15)
+    g.fig.suptitle("Tempi per macchina (log-log)", y=1.03, fontsize=15)
     g.savefig(os.path.join(plots_dir, "confronto_tempi_macchine.png"), dpi=300, bbox_inches="tight")
     plt.close(g.fig)
 
@@ -181,7 +181,7 @@ def make_plots(results_dir, plots_dir, metric_choice="auto"):
     df["Speedup"] = df["Slowest"] / df[metric]
     g = sns.relplot(data=df, x="N", y="Speedup", hue="Machine", col="M", col_wrap=2,
                     kind="line", marker="o", linewidth=2, height=4, aspect=1.3)
-    g.set_axis_labels("Numero di disequazioni (N)", "Speedup (vs GPU piu lenta)")
+    g.set_axis_labels("Numero di disequazioni (N)", "Speedup (vs macchina piu lenta)")
     g.set_titles("M = {col_name} variabili")
     g.fig.suptitle("Speedup relativo tra le macchine", y=1.03, fontsize=15)
     g.savefig(os.path.join(plots_dir, "confronto_speedup_macchine.png"), dpi=300, bbox_inches="tight")
@@ -190,7 +190,7 @@ def make_plots(results_dir, plots_dir, metric_choice="auto"):
     avg = df.groupby("Machine")["Speedup"].mean().sort_values()
     plt.figure(figsize=(8, 4))
     sns.barplot(x=avg.values, y=avg.index, palette="viridis")
-    plt.xlabel("Speedup medio (vs GPU piu lenta)")
+    plt.xlabel("Speedup medio (vs macchina piu lenta)")
     plt.ylabel("")
     plt.title("Speedup medio per macchina")
     plt.tight_layout()

@@ -135,8 +135,8 @@ Il vincolo `[0]` (`x_0 >= 2`) è ridondante perché il vincolo `[1]` impone la c
 
 I dataset sono divisi in due suite, ciascuna nella propria sottocartella di `benchmark/`:
 
-- **`benchmark/benchmark_small/`**: **M** ∈ {2, 3, 4, 5} vincoli, **N** ∈ {16, 32, 64, 128, 256, 512} disuguaglianze (regime overhead-bound, usato per il tempo end-to-end)
-- **`benchmark/benchmark_large/`**: **M** ∈ {2, 3} vincoli, **N** ∈ {1024, 2048, 4096, 8192, 16384} disuguaglianze (regime compute-bound, usato per il tempo dei soli kernel)
+- **`benchmark/benchmark_small/`**: **M** ∈ {2, 3, 4, 5} variabili, **N** ∈ {16, 32, 64, 128, 256, 512} disuguaglianze (regime overhead-bound, usato per il tempo end-to-end)
+- **`benchmark/benchmark_large/`**: **M** ∈ {2, 3} variabili, **N** ∈ {1024, 2048, 4096, 8192, 16384} disuguaglianze (regime compute-bound, usato per il tempo dei soli kernel)
 
 ```bash
 ./redundancy_checker benchmark/benchmark_small/system_M04_N256.txt
@@ -164,6 +164,18 @@ python benchmark.py --plots --results-dir results/results_large --plots-dir plot
 ```
 
 I CSV grezzi finiscono in `results/results_small/` e `results/results_large/`, i grafici PNG e la tabella LaTeX riassuntiva in `plots/plots_small/` e `plots/plots_large/`.
+
+### Baseline CPU sequenziale
+
+`make cpu` produce `redundancy_checker_cpu` (C puro, single-thread, nessuna dipendenza da CUDA): stesso algoritmo e stesso formato di output del binario CUDA, usato per quantificare lo speedup GPU vs seriale. Si misura con lo stesso script:
+
+```bash
+make cpu
+python benchmark.py --machine ryzen3600_cpu --binary ./redundancy_checker_cpu \
+    --benchmark-dir benchmark/benchmark_large --results-dir results/results_cpu
+```
+
+Copiando il CSV insieme a quelli delle GPU in `results/results_cpu_vs_gpu/` e rilanciando `--plots`, lo speedup viene calcolato automaticamente rispetto alla CPU (la macchina più lenta). La correttezza si verifica con `validate_tests.py --binary ./redundancy_checker_cpu`.
 
 ### Ablation study: riduzione shared memory vs warp shuffle
 

@@ -45,6 +45,22 @@ python benchmark.py --plots --results-dir results/results_large \
 
 I grafici vengono salvati nelle cartelle \texttt{plots/plots\_small/} e \texttt{plots/plots\_large/}, mentre la tabella dei tempi è salvata nella corrispondente cartella dei risultati.
 
+\paragraph{Baseline CPU}
+
+Il baseline sequenziale per il confronto CPU--GPU si compila con \texttt{make cpu}
+(produce \texttt{redundancy\_checker\_cpu}, C puro, nessuna dipendenza da CUDA) e si
+misura con lo stesso script, indicando il binario e una cartella dei risultati dedicata:
+
+\begin{verbatim}
+make cpu
+python benchmark.py --machine ryzen3600_cpu --binary ./redundancy_checker_cpu \
+    --benchmark-dir benchmark/benchmark_large --results-dir results/results_cpu
+\end{verbatim}
+
+Copiando il CSV così ottenuto insieme a quelli delle GPU in una cartella comune
+(\texttt{results/results\_cpu\_vs\_gpu}) e rilanciando \texttt{--plots} su di essa, lo
+speedup viene calcolato automaticamente rispetto alla macchina più lenta, cioè la CPU.
+
 \paragraph{Ablation study (warp shuffle)}
 
 Per il confronto tra le due tecniche di riduzione (Sezione~6) si costruiscono entrambe le versioni con \texttt{make both}, che produce \texttt{redundancy\_checker} (shared memory) e \texttt{redundancy\_checker\_shfl} (warp shuffle). Le due versioni si misurano sulla stessa GPU con etichette distinte, indicando il binario da usare e una cartella dei risultati dedicata:
