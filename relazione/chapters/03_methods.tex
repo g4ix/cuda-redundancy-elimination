@@ -27,11 +27,11 @@ Questa scelta riduce il costo degli accessi globali e migliora la bandwidth effe
 
 Prima del test pairwise viene lanciato un kernel di \emph{Domain Redundancy} che implementa il \textbf{pattern fondamentale di Parallel Reduction}. Il kernel assegna a ciascun blocco di thread l'elaborazione di un singolo vincolo $i$ e ne calcola il minimo della funzione obiettivo nel dominio (la quantità $M_i$ definita nella Sezione~2) in tre fasi:
 \begin{enumerate}
-    \item \textbf{accumulazione parziale:} i \texttt{BLOCK\_DIM} thread del blocco si suddividono le $R$ variabili e ciascuno somma in un registro privato il contributo minimo delle componenti di sua competenza;
-    \item \textbf{riduzione ad albero logaritmico:} le somme parziali, salvate in memoria condivisa, vengono combinate dimezzando a ogni passo il numero di thread attivi, fino a ottenere il totale in $O(\log \texttt{BLOCK\_DIM})$ passi;
+    \item \textbf{accumulazione parziale:} i \texttt{DOMAIN\_BLOCK\_DIM} thread del blocco (un warp intero, $32$) si suddividono le $R$ variabili e ciascuno somma in un registro privato il contributo minimo delle componenti di sua competenza;
+    \item \textbf{riduzione ad albero logaritmico:} le somme parziali, salvate in memoria condivisa, vengono combinate dimezzando a ogni passo il numero di thread attivi, fino a ottenere il totale in $O(\log \texttt{DOMAIN\_BLOCK\_DIM})$ passi;
     \item \textbf{scrittura del risultato:} il solo thread $0$ confronta il minimo con $c_i$ e, se $M_i \ge c_i$, marca il vincolo come ridondante.
 \end{enumerate}
-Il Parallel Reduction è un pattern cruciale in CUDA poiché combina $N$ valori in $O(\log N)$ passi sfruttando la parallelizzazione massiva, ed è uno dei pattern fondamentali dei corsi di programmazione GPU.
+Il Parallel Reduction è un pattern cruciale in CUDA poiché combina $N$ valori in $O(\log N)$ passi sfruttando la parallelizzazione massiva, ed è uno dei pattern fondamentali dei corsi di programmazione GPU. Il blocco è dimensionato su un warp intero ($32$ thread): oltre a evitare lo spreco di mezzo warp, questo rende possibile una variante equivalente della riduzione basata su \emph{warp shuffle}, che confrontiamo con quella in shared memory nell'\emph{ablation study} dedicato.
 
 \subsection{Kernel pairwise di verifica della ridondanza}
 Il kernel pairwise assegna a ciascun thread una coppia $(i,j)$ di disequazioni. Per quella coppia, il thread:
@@ -75,4 +75,4 @@ La scrittura del risultato finale avviene in memoria globale tramite l'assegnazi
 
 \subsection{Osservazione sulla scalabilità}
 
-L'approccio mantiene una complessità teorica $O(n^2)$ per la fase pairwise, poiché ogni disequazione viene confrontata con tutte le altre. La fase preliminare di Domain Redundancy ha invece complessità $O(R + \log \texttt{BLOCK\_DIM})$ per vincolo su GPU, risultando significativamente più veloce. Combinando le due fasi, la parallelizzazione sulla GPU consente di rendere gestibile il costo computazionale anche per istanze di dimensione significativa.
+L'approccio mantiene una complessità teorica $O(n^2)$ per la fase pairwise, poiché ogni disequazione viene confrontata con tutte le altre. La fase preliminare di Domain Redundancy ha invece complessità $O(R + \log \texttt{DOMAIN\_BLOCK\_DIM})$ per vincolo su GPU, risultando significativamente più veloce. Combinando le due fasi, la parallelizzazione sulla GPU consente di rendere gestibile il costo computazionale anche per istanze di dimensione significativa.

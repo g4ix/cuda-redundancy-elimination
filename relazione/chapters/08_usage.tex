@@ -45,6 +45,24 @@ python benchmark.py --plots --results-dir results/results_large \
 
 I grafici vengono salvati nelle cartelle \texttt{plots/plots\_small/} e \texttt{plots/plots\_large/}, mentre la tabella dei tempi è salvata nella corrispondente cartella dei risultati.
 
+\paragraph{Ablation study (warp shuffle)}
+
+Per il confronto tra le due tecniche di riduzione (Sezione~6) si costruiscono entrambe le versioni con \texttt{make both}, che produce \texttt{redundancy\_checker} (shared memory) e \texttt{redundancy\_checker\_shfl} (warp shuffle). Le due versioni si misurano sulla stessa GPU con etichette distinte, indicando il binario da usare e una cartella dei risultati dedicata:
+
+\begin{verbatim}
+python benchmark.py --machine <gpu>_shared --binary ./redundancy_checker \
+    --results-dir results/results_ablation
+python benchmark.py --machine <gpu>_shfl --binary ./redundancy_checker_shfl \
+    --results-dir results/results_ablation
+\end{verbatim}
+
+I grafici del confronto si generano sulla metrica del solo kernel di dominio, l'unica su cui la differenza è osservabile:
+
+\begin{verbatim}
+python benchmark.py --plots --results-dir results/results_ablation \
+    --plots-dir plots/plots_ablation --metric domain
+\end{verbatim}
+
 \paragraph{Pulizia}
 
-Infine, il comando \texttt{make clean} rimuove i file generati dalla compilazione e gli output dei test.
+Infine, il comando \texttt{make clean} rimuove i file generati dalla compilazione (entrambi i binari) e gli output dei test.
