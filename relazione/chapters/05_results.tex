@@ -4,8 +4,6 @@
 
 Per testare il corretto funzionamento e misurare le prestazioni dell'algoritmo, è stato sviluppato uno script Python che genera automaticamente i file di testo contenenti i sistemi di disequazioni lineari.
 
-Avere uno strumento automatico è stato fondamentale per poter testare il programma su scenari molto diversi tra loro (da sistemi piccoli e densi a sistemi grandi e sparsi), e per avere la certezza di poter ripetere i test esattamente con gli stessi dati in caso di necessità.
-
 \paragraph{Opzioni da riga di comando}
 Lo script è stato pensato per essere facile da usare da terminale e offre diversi flag per personalizzare i dati generati:
 
@@ -38,84 +36,84 @@ I test sono stati condotti su quattro macchine differenti (Tabelle~\ref{tab:macc
 % MACCHINA 1
 % ==========================================
 \begin{table}[htbp]
-\centering
-\renewcommand{\arraystretch}{1.3}
-\begin{tabular}{|c|c|c|}
-\hline
-Nome Dispositivo & \textbf{NVIDIA GeForce MX450} & \textbf{Intel Core i7 (11\textsuperscript{a} Gen)} \\ \hline
-Microarchitettura & Turing & Tiger Lake \\ \hline
-SM / Socket & 14 & 1 \\ \hline
-Core & 896 CUDA Core & 4 Core, 8 Thread \\ \hline
-Frequenza di Boost & 1.58 GHz & 4.7 GHz \\ \hline
-FLOPS di Picco (FP32) & $\sim$ 2.8 TFLOPS & $\sim$ 150 GFLOPS \\ \hline
-Memoria & 2 GB GDDR6 & 16 GB DDR4 \\ \hline
-Cache & 1 MiB (Cache L2) & 12 MiB (Cache L3) \\ \hline
-\end{tabular}
-\caption{Specifiche hardware dettagliate della Macchina 1.}
-\label{tab:macchina1}
+    \centering
+    \renewcommand{\arraystretch}{1.3}
+    \begin{tabular}{|c|c|c|}
+        \hline
+        Nome Dispositivo      & \textbf{NVIDIA GeForce MX450} & \textbf{Intel Core i7 (11\textsuperscript{a} Gen)} \\ \hline
+        Microarchitettura     & Turing                        & Tiger Lake                                         \\ \hline
+        SM / Socket           & 14                            & 1                                                  \\ \hline
+        Core                  & 896 CUDA Core                 & 4 Core, 8 Thread                                   \\ \hline
+        Frequenza di Boost    & 1.58 GHz                      & 4.7 GHz                                            \\ \hline
+        FLOPS di Picco (FP32) & $\sim$ 2.8 TFLOPS             & $\sim$ 150 GFLOPS                                  \\ \hline
+        Memoria               & 2 GB GDDR6                    & 16 GB DDR4                                         \\ \hline
+        Cache                 & 1 MiB (Cache L2)              & 12 MiB (Cache L3)                                  \\ \hline
+    \end{tabular}
+    \caption{Specifiche hardware dettagliate della Macchina 1.}
+    \label{tab:macchina1}
 \end{table}
 
 % ==========================================
 % MACCHINA 2
 % ==========================================
 \begin{table}[htbp]
-\centering
-\renewcommand{\arraystretch}{1.3}
-\begin{tabular}{|c|c|c|}
-\hline
-Nome Dispositivo & \textbf{NVIDIA GeForce GTX 1660 Super} & \textbf{AMD Ryzen 5 3600} \\ \hline
-Microarchitettura & Turing & Zen 2 \\ \hline
-SM / Socket & 22 & 1 \\ \hline
-Core & 1408 CUDA Core & 6 Core, 12 Thread \\ \hline
-Frequenza di Boost & 1.78 GHz & 4.2 GHz \\ \hline
-FLOPS di Picco (FP32) & $\sim$ 5.0 TFLOPS & $\sim$ 400 GFLOPS \\ \hline
-Memoria & 6 GB GDDR6 & 16 GB DDR4 \\ \hline
-Cache & 1.5 MiB (Cache L2) & 32 MiB (Cache L3) \\ \hline
-\end{tabular}
-\caption{Specifiche hardware dettagliate della Macchina 2.}
-\label{tab:macchina2}
+    \centering
+    \renewcommand{\arraystretch}{1.3}
+    \begin{tabular}{|c|c|c|}
+        \hline
+        Nome Dispositivo      & \textbf{NVIDIA GeForce GTX 1660 Super} & \textbf{AMD Ryzen 5 3600} \\ \hline
+        Microarchitettura     & Turing                                 & Zen 2                     \\ \hline
+        SM / Socket           & 22                                     & 1                         \\ \hline
+        Core                  & 1408 CUDA Core                         & 6 Core, 12 Thread         \\ \hline
+        Frequenza di Boost    & 1.78 GHz                               & 4.2 GHz                   \\ \hline
+        FLOPS di Picco (FP32) & $\sim$ 5.0 TFLOPS                      & $\sim$ 400 GFLOPS         \\ \hline
+        Memoria               & 6 GB GDDR6                             & 16 GB DDR4                \\ \hline
+        Cache                 & 1.5 MiB (Cache L2)                     & 32 MiB (Cache L3)         \\ \hline
+    \end{tabular}
+    \caption{Specifiche hardware dettagliate della Macchina 2.}
+    \label{tab:macchina2}
 \end{table}
 
 % ==========================================
 % MACCHINA 3
 % ==========================================
 \begin{table}[htbp]
-\centering
-\renewcommand{\arraystretch}{1.3}
-\begin{tabular}{|c|c|c|}
-\hline
-Nome Dispositivo & \textbf{NVIDIA GeForce GTX 1650 Max-Q} & \textbf{Intel Core i7 (8\textsuperscript{a} Gen)} \\ \hline
-Microarchitettura & Turing & Coffee Lake \\ \hline
-SM / Socket & 16 & 1 \\ \hline
-Core & 1024 CUDA Core & 6 Core, 12 Thread \\ \hline
-Frequenza di Boost & 1.15 GHz & 4.1 GHz \\ \hline
-FLOPS di Picco (FP32) & $\sim$ 2.3 TFLOPS & $\sim$ 200 GFLOPS \\ \hline
-Memoria & 4 GB GDDR5 & 16 GB DDR4 \\ \hline
-Cache & 1 MiB (Cache L2) & 9 MiB (Cache L3) \\ \hline
-\end{tabular}
-\caption{Specifiche hardware dettagliate della Macchina 3.}
-\label{tab:macchina3}
+    \centering
+    \renewcommand{\arraystretch}{1.3}
+    \begin{tabular}{|c|c|c|}
+        \hline
+        Nome Dispositivo      & \textbf{NVIDIA GeForce GTX 1650 Max-Q} & \textbf{Intel Core i7 (8\textsuperscript{a} Gen)} \\ \hline
+        Microarchitettura     & Turing                                 & Coffee Lake                                       \\ \hline
+        SM / Socket           & 16                                     & 1                                                 \\ \hline
+        Core                  & 1024 CUDA Core                         & 6 Core, 12 Thread                                 \\ \hline
+        Frequenza di Boost    & 1.15 GHz                               & 4.1 GHz                                           \\ \hline
+        FLOPS di Picco (FP32) & $\sim$ 2.3 TFLOPS                      & $\sim$ 200 GFLOPS                                 \\ \hline
+        Memoria               & 4 GB GDDR5                             & 16 GB DDR4                                        \\ \hline
+        Cache                 & 1 MiB (Cache L2)                       & 9 MiB (Cache L3)                                  \\ \hline
+    \end{tabular}
+    \caption{Specifiche hardware dettagliate della Macchina 3.}
+    \label{tab:macchina3}
 \end{table}
 
 % ==========================================
 % MACCHINA 4
 % ==========================================
 \begin{table}[htbp]
-\centering
-\renewcommand{\arraystretch}{1.3}
-\begin{tabular}{|c|c|c|}
-\hline
-Nome Dispositivo & \textbf{NVIDIA GeForce RTX 2060} & \textbf{AMD Ryzen 5 5600} \\ \hline
-Microarchitettura & Turing & Zen 3 \\ \hline
-SM / Socket & 34 & 1 \\ \hline
-Core & 2176 CUDA Core & 6 Core, 12 Thread \\ \hline
-Frequenza di Boost & 1.65 GHz & 4.4 GHz \\ \hline
-FLOPS di Picco (FP32) & $\sim$ 7.2 TFLOPS & $\sim$ 420 GFLOPS \\ \hline
-Memoria & 12 GB GDDR6 & 16 GB DDR4 \\ \hline
-Cache & 3 MiB (Cache L2) & 32 MiB (Cache L3) \\ \hline
-\end{tabular}
-\caption{Specifiche hardware dettagliate della Macchina 4.}
-\label{tab:macchina4}
+    \centering
+    \renewcommand{\arraystretch}{1.3}
+    \begin{tabular}{|c|c|c|}
+        \hline
+        Nome Dispositivo      & \textbf{NVIDIA GeForce RTX 2060} & \textbf{AMD Ryzen 5 5600} \\ \hline
+        Microarchitettura     & Turing                           & Zen 3                     \\ \hline
+        SM / Socket           & 34                               & 1                         \\ \hline
+        Core                  & 2176 CUDA Core                   & 6 Core, 12 Thread         \\ \hline
+        Frequenza di Boost    & 1.65 GHz                         & 4.4 GHz                   \\ \hline
+        FLOPS di Picco (FP32) & $\sim$ 7.2 TFLOPS                & $\sim$ 420 GFLOPS         \\ \hline
+        Memoria               & 12 GB GDDR6                      & 16 GB DDR4                \\ \hline
+        Cache                 & 3 MiB (Cache L2)                 & 32 MiB (Cache L3)         \\ \hline
+    \end{tabular}
+    \caption{Specifiche hardware dettagliate della Macchina 4.}
+    \label{tab:macchina4}
 \end{table}
 
 \subsection{Metodologia di misura}
@@ -150,45 +148,47 @@ esecuzione paga l'inizializzazione del contesto e parte con la GPU a frequenze r
 Per ottenere un confronto significativo abbiamo introdotto due correzioni complementari:
 \begin{itemize}
     \item \textbf{Una seconda suite di dataset con $N$ grandi} ($1024, 2048, 4096, 8192, 16384$),
-    che porta l'algoritmo nel regime \emph{compute-bound}, in cui il costo $O(N^2)$ del
-    confronto a coppie domina sull'overhead e diventa quindi osservabile;
+          che porta l'algoritmo nel regime \emph{compute-bound}, in cui il costo $O(N^2)$ del
+          confronto a coppie domina sull'overhead e diventa quindi osservabile;
     \item \textbf{La misura del tempo dei soli kernel}: tramite eventi CUDA
-    (\texttt{cudaEvent}) cronometriamo esclusivamente l'esecuzione dei tre kernel,
-    escludendo allocazioni e trasferimenti. A questa si aggiungono un \emph{warm-up}
-    (un primo passaggio non cronometrato che porta la GPU a regime di frequenza e scalda le
-    cache), l'inizializzazione del contesto CUDA effettuata \emph{fuori} dalla misura, e la
-    ripetizione di ogni misura con conservazione della \emph{mediana} per ridurre il rumore.
+          (\texttt{cudaEvent}) cronometriamo esclusivamente l'esecuzione dei tre kernel,
+          escludendo allocazioni e trasferimenti. A questa si aggiungono un \emph{warm-up}
+          (un primo passaggio non cronometrato che porta la GPU a regime di frequenza e scalda le
+          cache), l'inizializzazione del contesto CUDA effettuata \emph{fuori} dalla misura, e la
+          ripetizione di ogni misura con conservazione della \emph{mediana} per ridurre il rumore.
 \end{itemize}
 Il binario riporta entrambe le quantità: il \emph{tempo dei soli kernel}, usato come metrica
 principale per il confronto fra GPU perché indipendente dall'host, e il \emph{tempo
-end-to-end} (kernel più copia dei risultati), riportato come riferimento. Con queste scelte
+    end-to-end} (kernel più copia dei risultati), riportato come riferimento. Con queste scelte
 l'ordinamento delle schede diventa stabile e coerente con la loro potenza di calcolo, e la
 crescita quadratica $O(N^2)$ emerge chiaramente.
 
 \subsection{Occupazione di memoria}
 
-Per l'occupazione di memoria riportiamo il \emph{footprint} dei dati calcolato analiticamente,
-cioè la somma delle allocazioni effettuate dall'algoritmo (dominata dalle due matrici $A$ e
-$A^T$, quindi $O(N\cdot R)$), e \emph{non} la memoria realmente occupata sul dispositivo
-letta a runtime con \texttt{cudaMemGetInfo}. Quest'ultima sarebbe infatti un dato poco
-significativo: è dominata dall'overhead del contesto CUDA (centinaia di MB riservati dal
-driver indipendentemente da $N$, che maschererebbero completamente i pochi MB dei dati), è
-influenzata da tutto ciò che usa la GPU nello stesso momento (desktop e altre applicazioni,
-in particolare sui portatili in cui anche lo schermo è gestito dalla stessa scheda) e risulta
-quindi rumorosa e dipendente dalla macchina. Il footprint calcolato è invece esatto,
-riproducibile e identico su tutte le configurazioni. Il dato conferma che la memoria cresce
-linearmente con $N$ e resta trascurabile (il picco, a $N=16384$ e $M=3$, è di circa
-$0{,}45$~MB): lo spazio non costituisce mai un vincolo, a differenza del tempo $O(N^2)$.
+Per l'occupazione di memoria abbiamo scelto di riportare il \emph{footprint} dei dati calcolato
+analiticamente — cioè la somma delle allocazioni effettuate dall'algoritmo, dominata dalle due
+matrici $A$ e $A^T$ (quindi $O(N \cdot R)$) — piuttosto che la memoria realmente occupata sul
+dispositivo, che pure avremmo potuto leggere a runtime con \texttt{cudaMemGetInfo}. Il motivo
+è che quest'ultima misura, in questo contesto, avrebbe detto poco: è dominata dall'overhead del
+contesto CUDA (il driver riserva centinaia di MB indipendentemente da $N$, che avrebbero
+mascherato completamente i pochi MB effettivamente usati dai dati), ed è influenzata da tutto
+ciò che condivide la GPU in quel momento (desktop, altre applicazioni, e sui portatili persino
+la gestione dello schermo, spesso affidata alla stessa scheda). Il risultato sarebbe stato un
+dato rumoroso e legato alla macchina specifica, poco utile per un confronto. Il footprint
+calcolato analiticamente, al contrario, è esatto, riproducibile e identico su tutte le
+configurazioni testate. I dati confermano che la memoria cresce linearmente con $N$ e resta
+comunque trascurabile — il picco, a $N=16384$ e $M=3$, è di circa $0{,}45$~MB — per cui lo
+spazio non è mai un vincolo pratico, a differenza del tempo, che invece scala con $O(N^2)$.
 
 \subsection{Analisi dei risultati}
 
-Questa sezione analizza il comportamento dell'algoritmo parallelo per la rimozione delle disequazioni ridondanti al variare della dimensione del problema, definita dal numero di variabili $M$ e di disequazioni $N$. I test sono stati eseguiti su quattro diverse architetture hardware per confrontarne le prestazioni. 
+I test sono stati eseguiti su quattro diverse architetture hardware per confrontarne le prestazioni.
 
 Per capire davvero come si comporta l'algoritmo, abbiamo diviso i benchmark in due fasi:
 
 \begin{itemize}
-    \item \textbf{Test su piccola scala:} in una prima fase, abbiamo mantenuto il problema su dimensioni ridotte, fermandoci a un massimo di 512 disequazioni ($N$) e lavorando con un numero di variabili ($M$) compreso tra 2 e 5. 
-    
+    \item \textbf{Test su piccola scala:} in una prima fase, abbiamo mantenuto il problema su dimensioni ridotte, fermandoci a un massimo di 512 disequazioni ($N$) e lavorando con un numero di variabili ($M$) compreso tra 2 e 5.
+
     \item \textbf{Stress test:} una volta analizzato il comportamento di base, siamo passati a test decisamente più pesanti. Abbiamo spinto le disequazioni fino a $N = 16384$ (con $M = 2$ e $3$) per far emergere i veri colli di bottiglia dell'hardware.
 \end{itemize}
 
@@ -252,10 +252,10 @@ Infine, il grafico sull'allocazione della memoria (Figura~\ref{fig:memoria_vs_N}
 Il primo segnale di questo cambio di marcia si vede chiaramente nel grafico dei tempi (Figura~\ref{fig:tempi_stress}). Le curve, in scala log-log, non sono più piatte: ora salgono in modo netto, con pendenza prossima a $2$, coerente con la complessità $O(N^2)$ del confronto a coppie. Questo conferma che il tempo di esecuzione dipende finalmente dai calcoli effettivi, mentre i tempi morti di avvio dei kernel sono diventati ininfluenti. Le gerarchie hardware si dispongono ora come ci si aspetta dalle specifiche tecniche: la RTX 2060 è la più rapida, seguita dalla GTX 1660 Super, dalla MX450 e infine dalla GTX 1650 Max-Q.
 
 \begin{figure}[htbp]
-     \centering
-     \includegraphics[width=0.8\textwidth]{plots_large/confronto_tempi_macchine.png}
-     \caption{Tempi di esecuzione del kernel (scala log-log) per gli stress test con N fino a 16384.}
-     \label{fig:tempi_stress}
+    \centering
+    \includegraphics[width=0.8\textwidth]{plots_large/confronto_tempi_macchine.png}
+    \caption{Tempi di esecuzione del kernel (scala log-log) per gli stress test con N fino a 16384.}
+    \label{fig:tempi_stress}
 \end{figure}
 
 I valori numerici corrispondenti (tempo dei soli kernel, in millisecondi) sono riportati in Tabella~\ref{tab:tempi}.
@@ -268,27 +268,27 @@ I grafici dello speedup (Figure~\ref{fig:speedup_stress} e \ref{fig:speedup_medi
 È inoltre significativo notare come lo speedup misurato coincida quasi esattamente con il rapporto teorico tra le potenze di calcolo delle schede: la RTX 2060 ($\sim 7{,}2$~TFLOPS in FP32) è circa $3\times$ più veloce della GTX 1650 Max-Q ($\sim 2{,}3$~TFLOPS), in linea con il rapporto atteso $7{,}2/2{,}3 \approx 3{,}1\times$. Questa corrispondenza conferma che la metrica del solo tempo dei kernel misura effettivamente la capacità computazionale delle GPU, e non l'overhead del sistema host.
 
 \begin{figure}[htbp]
-     \centering
-     \includegraphics[width=1\textwidth]{plots_large/confronto_speedup_macchine.png}
-     \caption{Speedup relativo per lo scenario ad alta cardinalità. Si nota l'assestamento asintotico delle prestazioni.}
-     \label{fig:speedup_stress}
+    \centering
+    \includegraphics[width=1\textwidth]{plots_large/confronto_speedup_macchine.png}
+    \caption{Speedup relativo per lo scenario ad alta cardinalità. Si nota l'assestamento asintotico delle prestazioni.}
+    \label{fig:speedup_stress}
 \end{figure}
 
 \begin{figure}[htbp]
-     \centering
-     \includegraphics[width=0.8\textwidth]{plots_large/speedup_medio.png}
-     \caption{Speedup medio globale calcolato sui benchmark di stress.}
-     \label{fig:speedup_medio_stress}
- \end{figure}
+    \centering
+    \includegraphics[width=0.8\textwidth]{plots_large/speedup_medio.png}
+    \caption{Speedup medio globale calcolato sui benchmark di stress.}
+    \label{fig:speedup_medio_stress}
+\end{figure}
 
 \paragraph{Occupazione di memoria nello stress test}
 Infine, il grafico sulla memoria (Figura~\ref{fig:memoria_stress}) conferma la stessa crescita lineare anche alle alte cardinalità: a $N = 16384$ con $M = 3$ il dataset raggiunge circa $450\,\text{KB}$. Resta comunque un valore trascurabile rispetto alla VRAM delle schede (diversi GB), per cui lo spazio non costituisce mai un fattore limitante. È importante sottolineare che queste matrici risiedono \emph{sempre} nella memoria globale, sia con $N$ piccoli sia con $N$ grandi: non esiste alcuna transizione dalla memoria condivisa a quella globale al crescere di $N$, poiché la \textit{shared memory} è impiegata unicamente per le \textit{tile} interne ai kernel. Il rallentamento osservato in questo regime non dipende quindi da un cambio di livello di memoria, ma dal costo computazionale $O(N^2)$ del confronto a coppie, che a queste dimensioni domina il tempo di esecuzione.
 
 \begin{figure}[htbp]
-     \centering
-     \includegraphics[width=0.8\textwidth]{plots_large/memoria_vs_N.png}
-     \caption{Occupazione della memoria GPU negli stress test: crescita lineare in $N$, trascurabile rispetto alla VRAM.}
-     \label{fig:memoria_stress}
+    \centering
+    \includegraphics[width=0.8\textwidth]{plots_large/memoria_vs_N.png}
+    \caption{Occupazione della memoria GPU negli stress test: crescita lineare in $N$, trascurabile rispetto alla VRAM.}
+    \label{fig:memoria_stress}
 \end{figure}
 
 \subsubsection{Confronto con il baseline sequenziale su CPU}
@@ -311,21 +311,21 @@ utilizzato è il Ryzen~5~3600, cioè la CPU host della Macchina~2
 (Tabella~\ref{tab:macchina2}).
 
 \begin{table}[htbp]
-\centering
-\renewcommand{\arraystretch}{1.3}
-\begin{tabular}{l r r r r}
-\hline
- & \multicolumn{2}{c}{$M=2$} & \multicolumn{2}{c}{$M=3$} \\
-\textbf{Dispositivo} & \textbf{Tempo (ms)} & \textbf{Speedup} & \textbf{Tempo (ms)} & \textbf{Speedup} \\ \hline
-Ryzen 5 3600 (1 thread) & $3520{,}2$ & $1\times$   & $4277{,}4$ & $1\times$   \\
-GTX 1650 Max-Q          & $33{,}0$   & $107\times$ & $40{,}6$   & $105\times$ \\
-MX450                   & $30{,}8$   & $114\times$ & $36{,}2$   & $118\times$ \\
-GTX 1660 Super          & $18{,}1$   & $195\times$ & $20{,}3$   & $211\times$ \\
-RTX 2060                & $10{,}9$   & $324\times$ & $12{,}9$   & $331\times$ \\ \hline
-\end{tabular}
-\caption{Tempo di calcolo a $N=16384$ e speedup rispetto al baseline sequenziale su CPU
-(tempo dei soli kernel per le GPU, solo calcolo per la CPU; mediana di $5$ ripetizioni).}
-\label{tab:cpu_baseline}
+    \centering
+    \renewcommand{\arraystretch}{1.3}
+    \begin{tabular}{l r r r r}
+        \hline
+                                & \multicolumn{2}{c}{$M=2$} & \multicolumn{2}{c}{$M=3$}                                          \\
+        \textbf{Dispositivo}    & \textbf{Tempo (ms)}       & \textbf{Speedup}          & \textbf{Tempo (ms)} & \textbf{Speedup} \\ \hline
+        Ryzen 5 3600 (1 thread) & $3520{,}2$                & $1\times$                 & $4277{,}4$          & $1\times$        \\
+        GTX 1650 Max-Q          & $33{,}0$                  & $107\times$               & $40{,}6$            & $105\times$      \\
+        MX450                   & $30{,}8$                  & $114\times$               & $36{,}2$            & $118\times$      \\
+        GTX 1660 Super          & $18{,}1$                  & $195\times$               & $20{,}3$            & $211\times$      \\
+        RTX 2060                & $10{,}9$                  & $324\times$               & $12{,}9$            & $331\times$      \\ \hline
+    \end{tabular}
+    \caption{Tempo di calcolo a $N=16384$ e speedup rispetto al baseline sequenziale su CPU
+        (tempo dei soli kernel per le GPU, solo calcolo per la CPU; mediana di $5$ ripetizioni).}
+    \label{tab:cpu_baseline}
 \end{table}
 
 I risultati a $N = 16384$ (Tabella~\ref{tab:cpu_baseline} e
@@ -344,17 +344,17 @@ tra CPU e GPU rappresentano il beneficio netto della parallelizzazione dell'algo
 al di là delle differenze tra le singole schede.
 
 \begin{figure}[htbp]
-     \centering
-     \includegraphics[width=0.8\textwidth]{plots_cpu_vs_gpu/confronto_tempi_macchine.png}
-     \caption{Tempi di calcolo (scala log-log) delle quattro GPU e del baseline
-     sequenziale su CPU (Ryzen 5 3600, singolo thread) sulla suite grande.}
-     \label{fig:tempi_cpu_vs_gpu}
+    \centering
+    \includegraphics[width=0.8\textwidth]{plots_cpu_vs_gpu/confronto_tempi_macchine.png}
+    \caption{Tempi di calcolo (scala log-log) delle quattro GPU e del baseline
+        sequenziale su CPU (Ryzen 5 3600, singolo thread) sulla suite grande.}
+    \label{fig:tempi_cpu_vs_gpu}
 \end{figure}
 
 \begin{figure}[htbp]
-     \centering
-     \includegraphics[width=1\textwidth]{plots_cpu_vs_gpu/confronto_speedup_macchine.png}
-     \caption{Speedup delle GPU rispetto al baseline sequenziale su CPU in funzione di
-     $N$: crescita iniziale e assestamento asintotico a GPU satura.}
-     \label{fig:speedup_cpu_vs_gpu}
+    \centering
+    \includegraphics[width=1\textwidth]{plots_cpu_vs_gpu/confronto_speedup_macchine.png}
+    \caption{Speedup delle GPU rispetto al baseline sequenziale su CPU in funzione di
+        $N$: crescita iniziale e assestamento asintotico a GPU satura.}
+    \label{fig:speedup_cpu_vs_gpu}
 \end{figure}
