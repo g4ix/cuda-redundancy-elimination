@@ -10,11 +10,11 @@ La compilazione avviene tramite il \texttt{Makefile}: il comando \texttt{make} p
 ./redundancy_checker <file_input>
 \end{verbatim}
 
-e stampa a video il sistema ridotto, gli indici dei vincoli ridondanti, i tempi (kernel ed end-to-end) e l'occupazione di memoria stimata.
+e stampa a video il sistema ridotto, gli indici delle disequazioni ridondanti, i tempi (kernel ed end-to-end) e l'occupazione di memoria stimata.
 
 \paragraph{Test di correttezza}
 
-Per verificare la correttezza dell'output abbiamo predisposto i casi di test nella cartella \texttt{test/}, ciascuno con il risultato atteso noto. Lo script \texttt{\/run\_tests.sh} esegue il programma su tutti questi casi, ne salva l'output in \texttt{out/} e lancia automaticamente \texttt{validate\_tests.py}, che confronta i vincoli marcati come ridondanti con i valori attesi e riporta un esito PASS/FAIL per ogni test.
+Per verificare la correttezza dell'output abbiamo predisposto i casi di test nella cartella \texttt{test/}, ciascuno con il risultato atteso noto. Lo script \texttt{\/run\_tests.sh} esegue il programma su tutti questi casi, ne salva l'output in \texttt{out/} e lancia automaticamente \texttt{validate\_tests.py}, che confronta le disequazioni marcate come ridondanti con i valori attesi e riporta un esito PASS/FAIL per ogni test.
 
 \paragraph{Benchmark e grafici di confronto}
 

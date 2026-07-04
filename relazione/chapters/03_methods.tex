@@ -1,6 +1,6 @@
 \section{Metodologia adottata per la soluzione}
 
-L'implementazione sviluppata consiste in un algoritmo suddiviso in tre fasi principali, eseguite nell'ordine seguente:
+L'implementazione sviluppata consiste in un algoritmo suddiviso in tre fasi principali. Coerentemente con i nomi usati nel codice, in questa sezione indichiamo il numero di disequazioni con $N$ ($=n$) e il numero di variabili con $R$ ($=r$). Le fasi, eseguite nell'ordine, sono:
 \begin{enumerate}
     \item la trasposizione della matrice dei coefficienti;
     \item il rilevamento della \emph{Domain Redundancy} tramite Parallel Reduction;
@@ -9,13 +9,13 @@ L'implementazione sviluppata consiste in un algoritmo suddiviso in tre fasi prin
 
 \subsection{Trasposizione della matrice dei coefficienti}
 
-La matrice dei coefficienti $A \in \mathbb{R}^{n \times r}$ viene inizialmente copiata sulla GPU in formato row-major. Prima del calcolo principale, essa viene trasposta con un kernel dedicato che segue lo schema classico di trasposizione coalescente~\cite{harris_transpose}, ottenendo una rappresentazione $A^T$ più favorevole agli accessi in memoria durante il kernel di confronto pairwise.
+La matrice dei coefficienti $A \in \mathbb{R}^{n \times r}$ viene inizialmente copiata sulla GPU in formato row-major. Prima del calcolo principale, essa viene trasposta con un kernel dedicato che segue lo schema classico di trasposizione coalescente~\cite{harris_transpose}, ottenendo una rappresentazione $A^T$ più favorevole agli accessi in memoria durante il kernel di confronto pairwise. Il motivo è l'organizzazione degli accessi: nel kernel pairwise, thread consecutivi elaborano disequazioni consecutive e leggono allo stesso passo il medesimo coefficiente $k$ di righe diverse di $A$. In formato row-major queste letture cadono su celle distanti (stride $r$), mentre in $A^T$ sono celle adiacenti: gli accessi simultanei di un warp si fondono così in un'unica transazione \emph{coalescente} verso la memoria globale, invece di una transazione separata per thread.
 
 La trasposizione utilizza:
 \begin{itemize}
     \item memoria condivisa;
     \item tiling;
-    \item padding di una colonna aggiuntiva nella tile condivisa, per evitare bank conflict;
+    \item padding di una colonna aggiuntiva nella tile condivisa, per evitare i bank conflict (la shared memory è suddivisa in $32$ banchi e accessi simultanei di un warp a indirizzi diversi dello stesso banco vengono serializzati; il padding disallinea le colonne della tile, distribuendole su banchi distinti);
     \item accessi coalesced sia in lettura sia in scrittura.
 \end{itemize}
 
@@ -23,13 +23,13 @@ Questa scelta riduce il costo degli accessi globali e migliora la bandwidth effe
 
 \subsection{Kernel di Domain Redundancy e pattern di Parallel Reduction}
 
-Prima del test pairwise viene lanciato un kernel di \emph{Domain Redundancy} che implementa il \textbf{pattern fondamentale di Parallel Reduction}. Il kernel assegna a ciascun blocco di thread l'elaborazione di una singola disequazione $i$ e ne calcola il minimo della funzione obiettivo nel dominio (la quantità $M_i$ definita nella Sezione~2) in tre fasi:
+Prima del test pairwise viene lanciato un kernel di \emph{Domain Redundancy} che implementa il \textbf{pattern fondamentale di Parallel Reduction}. Il kernel assegna a ciascun blocco di thread l'elaborazione di una singola disequazione $i$ e ne calcola il minimo del primo membro sul dominio (la quantità $M_i$ definita nella Sezione~2) in tre fasi:
 \begin{enumerate}
     \item \textbf{Accumulazione parziale:} i \texttt{DOMAIN\_BLOCK\_DIM} thread del blocco (un warp intero, $32$) si suddividono le $R$ variabili e ciascuno somma in un registro privato il contributo minimo delle componenti di sua competenza;
     \item \textbf{Riduzione ad albero logaritmico:} le somme parziali, salvate in memoria condivisa, vengono combinate dimezzando a ogni passo il numero di thread attivi, fino a ottenere il totale in $O(\log \texttt{DOMAIN\_BLOCK\_DIM})$ passi;
     \item \textbf{Scrittura del risultato:} il solo thread $0$ confronta il minimo con $c_i$ e, se $M_i \ge c_i$, marca la disequazione come ridondante.
 \end{enumerate}
-Il Parallel Reduction è un pattern cruciale in CUDA poiché combina $N$ valori in $O(\log N)$ passi sfruttando la parallelizzazione massiva, ed è uno dei pattern fondamentali della programmazione GPU~\cite{harris_reduction,kirkhwu}; la variante a indirizzamento sequenziale qui adottata è quella raccomandata per evitare i bank conflict~\cite{harris_reduction}. Il blocco è dimensionato su un warp intero ($32$ thread): oltre a evitare lo spreco di mezzo warp, questo rende possibile una variante equivalente della riduzione basata su \emph{warp shuffle}, che confrontiamo con quella in shared memory nell'\emph{ablation study} dedicato.
+Il Parallel Reduction è un pattern cruciale in CUDA poiché combina $k$ valori in $O(\log k)$ passi sfruttando la parallelizzazione massiva, ed è uno dei pattern fondamentali della programmazione GPU~\cite{harris_reduction,kirkhwu}; la variante a indirizzamento sequenziale qui adottata è quella raccomandata per evitare i bank conflict~\cite{harris_reduction}. Il blocco è dimensionato su un warp intero ($32$ thread): oltre a evitare lo spreco di mezzo warp, questo rende possibile una variante equivalente della riduzione basata su \emph{warp shuffle}, che confrontiamo con quella in shared memory nell'\emph{ablation study} dedicato.
 
 Va osservato che in questo kernel la lettura di $A^T$ \emph{non} è coalescente: i thread di uno stesso blocco leggono la colonna $i$ della trasposta con stride $N$. La trasposizione è infatti pensata per il kernel pairwise, dove il beneficio sugli accessi è determinante; per il solo kernel di dominio sarebbe stata più favorevole la matrice originale in formato row-major (accessi contigui per thread consecutivi). L'impatto pratico è trascurabile, dato che il kernel di dominio elabora poche variabili per disequazione e non costituisce il collo di bottiglia dell'algoritmo.
 
@@ -51,7 +51,7 @@ Il confronto finale è:
 
 $$ M \ge \Delta $$
 
-Se la condizione è soddisfatta, la disequazione $D_j$ viene marcata come ridondante. Per evitare di eliminare \emph{entrambe} le disequazioni quando $D_i$ e $D_j$ si implicano a vicenda (disequazioni identiche o equivalenti nel dominio), il kernel calcola in parallelo anche l'implicazione inversa: in caso di mutua implicazione viene marcato come ridondante soltanto quello di indice maggiore, conservandone sempre uno.
+Se la condizione è soddisfatta, la disequazione $D_j$ viene marcata come ridondante. Per evitare di eliminare \emph{entrambe} le disequazioni quando $D_i$ e $D_j$ si implicano a vicenda (disequazioni identiche o equivalenti nel dominio), il kernel calcola in parallelo anche l'implicazione inversa: in caso di mutua implicazione viene marcata come ridondante soltanto quella di indice maggiore, conservandone sempre una.
 
 \subsection{Tecniche CUDA adottate nel kernel pairwise}
 
@@ -75,4 +75,4 @@ La scrittura del risultato finale avviene in memoria globale tramite l'assegnazi
 
 \subsection{Osservazione sulla scalabilità}
 
-L'approccio mantiene una complessità teorica $O(n^2)$ per la fase pairwise, poiché ogni disequazione viene confrontata con tutte le altre. La fase preliminare di Domain Redundancy ha invece complessità $O(R + \log \texttt{DOMAIN\_BLOCK\_DIM})$ per disequazione su GPU, risultando significativamente più veloce. Combinando le due fasi, la parallelizzazione sulla GPU consente di rendere gestibile il costo computazionale anche per istanze di dimensione significativa.
+Le due fasi hanno costi di natura diversa, che conviene distinguere. In termini di \emph{lavoro totale}, la fase pairwise domina con $O(n^2 \cdot r)$ operazioni (ogni disequazione viene confrontata con tutte le altre, su $r$ variabili), contro le $O(n \cdot r)$ della Domain Redundancy. In termini di \emph{tempo parallelo}, la GPU distribuisce questo lavoro su migliaia di thread: il kernel pairwise assegna una coppia a ciascun thread, che esegue quindi $O(r)$ passi, mentre il kernel di dominio riduce i contributi di ciascuna disequazione in $O(r/32 + \log 32)$ passi. Il collo di bottiglia asintotico resta il lavoro quadratico della fase pairwise: la parallelizzazione non ne cambia l'ordine di crescita, ma ne abbatte la costante al punto da rendere gestibili istanze di dimensione significativa, come mostrano i benchmark della Sezione~4.

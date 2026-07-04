@@ -13,7 +13,7 @@
 
 \section{Ablation study: riduzione in shared memory contro warp shuffle}
 
-Il kernel di Domain Redundancy calcola, per ogni vincolo, la quantità
+Il kernel di Domain Redundancy calcola, per ogni disequazione, la quantità
 $M_i = \sum_{k} \min_{x_k \in [l_k,u_k]} (a_{ik}\,x_k)$, cioè una \emph{riduzione}
 dei contributi minimi delle singole variabili. La versione base implementa questa
 riduzione con la tecnica classica in \textit{shared memory} a indirizzamento
@@ -61,7 +61,7 @@ inizializzazione del contesto CUDA esclusa dalla misura.
 
 \subsection{Risultati}
 Il primo esito riguarda la correttezza: su tutte e quattro le macchine la versione con
-warp shuffle marca \emph{esattamente} gli stessi vincoli ridondanti della versione in
+warp shuffle marca \emph{esattamente} le stesse disequazioni ridondanti della versione in
 shared memory. La variante è quindi corretta e non altera il risultato dell'algoritmo,
 come atteso dal fatto che le due implementazioni calcolano la medesima riduzione.
 
@@ -112,7 +112,7 @@ valori. Il risparmio del warp shuffle---evitare shared memory e barriere---è de
 trascurabile rispetto ai costi fissi di lancio quando gli elementi da ridurre sono così
 pochi.
 
-Questo esito, apparentemente negativo, è in realtà informativo su due piani. Primo,
+Questo esito, apparentemente negativo, è in realtà informativo per due ragioni. Primo,
 conferma sperimentalmente che il kernel di Domain Redundancy \emph{non} è il collo di
 bottiglia dell'algoritmo: ottimizzarne la riduzione non sposta il tempo complessivo, che
 è governato dal confronto a coppie $O(N^2)$. Secondo, delimita con precisione le
@@ -127,7 +127,7 @@ proprietà del \emph{workload}, non dell'implementazione.
 Per portare la misura del kernel di dominio fuori dal regime overhead-bound abbiamo
 ripetuto l'ablation sulla \emph{suite grande} ($N$ da $1024$ a $16384$) su una scheda
 rappresentativa, la GTX 1660 Super. Al crescere di $N$ il kernel lancia molti più
-blocchi (uno per vincolo) e il tempo del solo kernel di dominio cresce quanto basta a
+blocchi (uno per disequazione) e il tempo del solo kernel di dominio cresce quanto basta a
 staccarsi dal rumore del cronometro---pur restando la singola riduzione sempre su un
 numero di variabili $R$ piccolo. I risultati sono riportati in
 Tabella~\ref{tab:ablation_large} e in Figura~\ref{fig:ablation_large}.
@@ -174,7 +174,7 @@ coerente: a parità di correttezza, la riduzione a registri del warp shuffle è
 tendenzialmente più efficiente di quella in shared memory per questo kernel, come ci si
 attende dall'evitare le scritture in memoria condivisa e le barriere di sincronizzazione.
 
-È essenziale, tuttavia, leggere questi numeri nella loro scala reale. Anche
+Questi numeri vanno però letti nella loro scala reale. Anche
 nell'ablation più pulita il tempo del kernel di dominio resta dell'ordine di poche
 decine di microsecondi, mentre a $N = 16384$ il tempo totale dei tre kernel è di
 $17$--$20$~ms, dominato dal confronto a coppie $O(N^2)$: il kernel di dominio pesa

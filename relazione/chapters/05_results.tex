@@ -4,6 +4,8 @@
 
 Per testare il corretto funzionamento e misurare le prestazioni dell'algoritmo, è stato sviluppato uno script Python che genera automaticamente i file di testo contenenti i sistemi di disequazioni lineari.
 
+\paragraph{Notazione} In questa sezione e nei grafici indichiamo con $N$ il numero di disequazioni e con $M$ il numero di variabili, corrispondenti rispettivamente a $n$ e $r$ della Sezione~2. Il simbolo $M$ usato qui non ha alcuna relazione con la quantità di caso peggiore $M$ del test di ridondanza.
+
 \paragraph{Opzioni da riga di comando}
 Lo script è stato pensato per essere facile da usare da terminale e offre diversi flag per personalizzare i dati generati:
 
@@ -12,11 +14,11 @@ Lo script è stato pensato per essere facile da usare da terminale e offre diver
 
     \item[\texttt{--vars} e \texttt{--inequalities}:] permettono di indicare una lista di variabili ($M$) e una lista di disequazioni ($N$). Lo script crea in automatico tutte le combinazioni possibili tra le due liste, generando un'intera suite di test in un colpo solo
 
-    \item[\texttt{--sparsity}:] imposta la probabilità (da $0.0$ a $1.0$) di inserire dei coefficienti pari a zero. Questo serve a simulare casi d'uso più realistici, dato che nei problemi veri raramente un vincolo coinvolge contemporaneamente tutte le variabili del sistema
+    \item[\texttt{--sparsity}:] imposta la probabilità (da $0.0$ a $1.0$) di inserire dei coefficienti pari a zero. Questo serve a simulare casi d'uso più realistici, dato che nei problemi veri raramente una disequazione coinvolge contemporaneamente tutte le variabili del sistema
 
     \item[\texttt{--seed}:] fissa il seme per la generazione dei numeri casuali. È essenziale per poter ricreare esattamente gli stessi file (con gli stessi numeri)
 
-    \item[\texttt{--coeff-range}, \texttt{--rhs-range}, \texttt{--domain-range}:] impostano i valori minimi e massimi per i coefficienti, i termini noti e i limiti del dominio. Limitare questi valori è importante per evitare che durante i calcoli sulla GPU si generino numeri troppo grandi, causando errori di \textit{overflow}
+    \item[\texttt{--coeff-range}, \texttt{--rhs-range}, \texttt{--domain-range}:] impostano i valori minimi e massimi per i coefficienti, i termini noti e i limiti del dominio. Limitare questi valori è importante perché i calcoli avvengono in virgola mobile a singola precisione: i \texttt{float} rappresentano esattamente gli interi solo fino a $2^{24}$, oltre i quali gli arrotondamenti potrebbero falsare i confronti al bordo (si veda la discussione sulla precisione numerica nella Sezione~5)
 \end{description}
 
 \paragraph{Struttura dei file generati}
@@ -118,10 +120,10 @@ I test sono stati condotti su quattro macchine differenti (Tabelle~\ref{tab:macc
 
 \subsection{Metodologia di misura}
 
-Trovare una metodologia di misura affidabile non è stato immediato: ci siamo arrivati dopo
-alcuni tentativi, scoprendo strada facendo che le prime scelte non riuscivano a far emergere
-il vero comportamento dell'algoritmo. Vale la pena raccontare il percorso seguito, perché le
-decisioni finali si capiscono meglio alla luce dei problemi che le hanno motivate.
+Trovare una metodologia di misura affidabile non è stato immediato: ci siamo arrivati per
+iterazioni successive, dopo aver constatato che le prime scelte non riuscivano a far emergere
+il reale comportamento dell'algoritmo. Riportiamo il percorso seguito, perché le
+decisioni finali si comprendono meglio alla luce dei problemi che le hanno motivate.
 
 \paragraph{Primo approccio e suo limite}
 Le prime misure sono state raccolte su una suite di sistemi di dimensioni contenute ($N$ da
@@ -134,11 +136,11 @@ sembrava più veloce di una più potente. A questo si aggiungevano valori anomal
 non si riuscivano a riprodurre.
 
 \paragraph{Diagnosi}
-Scavando in questi dati, ci siamo resi conto che il problema era duplice. Da un lato, su
+L'analisi di questi dati ha mostrato che il problema era duplice. Da un lato, su
 istanze così piccole il carico di lavoro è semplicemente troppo ridotto: il tempo finisce per
 essere dominato da \emph{costi fissi} — inizializzazione del contesto CUDA, allocazioni,
 trasferimenti sul bus PCIe, latenza di lancio dei kernel, sincronizzazioni — che dipendono da
-CPU, driver e bus, non dalla potenza di calcolo della GPU. In questo regime, che chiamiamo
+CPU, driver e bus, non dalla potenza di calcolo della GPU. In questo regime, detto
 \emph{overhead-bound}, la GPU non viene mai davvero messa alla prova. Dall'altro lato, la
 metrica che avevamo scelto (il tempo end-to-end) includeva proprio quell'overhead,
 mescolando il costo dell'hardware host con quello del calcolo vero e proprio. I valori
@@ -171,7 +173,7 @@ potenza di calcolo, e la crescita quadratica $O(N^2)$ emerge con chiarezza.
 
 Per l'occupazione di memoria abbiamo scelto di riportare il \emph{footprint} dei dati calcolato
 analiticamente — cioè la somma delle allocazioni effettuate dall'algoritmo, dominata dalle due
-matrici $A$ e $A^T$ (quindi $O(N \cdot R)$) — piuttosto che la memoria realmente occupata sul
+matrici $A$ e $A^T$ (quindi $O(N \cdot M)$) — piuttosto che la memoria realmente occupata sul
 dispositivo, che pure avremmo potuto leggere a runtime con \texttt{cudaMemGetInfo}. Il motivo
 è che quest'ultima misura, in questo contesto, avrebbe detto poco: è dominata dall'overhead del
 contesto CUDA (il driver riserva centinaia di MB indipendentemente da $N$, che avrebbero
@@ -188,21 +190,21 @@ spazio non è mai un vincolo pratico, a differenza del tempo, che invece scala c
 
 I test sono stati eseguiti su quattro diverse architetture hardware per confrontarne le prestazioni.
 
-Per capire davvero come si comporta l'algoritmo, abbiamo diviso i benchmark in due fasi:
+Per caratterizzare il comportamento dell'algoritmo, abbiamo diviso i benchmark in due fasi:
 
 \begin{itemize}
     \item \textbf{Test su piccola scala:} in una prima fase, abbiamo mantenuto il problema su dimensioni ridotte, fermandoci a un massimo di 512 disequazioni ($N$) e lavorando con un numero di variabili ($M$) compreso tra 2 e 5.
 
-    \item \textbf{Stress test:} una volta analizzato il comportamento di base, siamo passati a test decisamente più pesanti. Abbiamo spinto le disequazioni fino a $N = 16384$ (con $M = 2$ e $3$) per far emergere i veri colli di bottiglia dell'hardware.
+    \item \textbf{Stress test:} una volta analizzato il comportamento di base, siamo passati a istanze molto più grandi, portando $N$ fino a $16384$ (con $M = 2$ e $3$) per far emergere i colli di bottiglia dell'hardware.
 \end{itemize}
 
 \paragraph{Nota sulla ridondanza delle istanze generate}
 Con un numero così ridotto di variabili ($M \le 5$) e coefficienti casuali, le istanze
-generate risultano fortemente degeneri rispetto alla ridondanza: la quasi totalità dei
-vincoli viene marcata come ridondante (ad esempio $16363$ su $16384$ nell'istanza più
+generate risultano fortemente degeneri rispetto alla ridondanza: la quasi totalità delle
+disequazioni viene marcata come ridondante (ad esempio $16363$ su $16384$ nell'istanza più
 grande). Ai fini delle misure questo è irrilevante, perché il kernel pairwise esegue
 comunque tutti i confronti $O(N^2)$ indipendentemente dall'esito: il costo non dipende
-dal numero di vincoli marcati. I conteggi di ridondanza su queste istanze non vanno
+dal numero di disequazioni marcate. I conteggi di ridondanza su queste istanze non vanno
 però letti come rappresentativi di problemi reali, coerentemente con l'osservazione
 sulla feasibilità discussa nella Sezione~5.
 
@@ -231,7 +233,7 @@ Lo speedup relativo (Figura~\ref{fig:speedup_relativo}), calcolato rispetto alla
 \end{figure}
 
 \paragraph{Sintesi delle prestazioni medie}
-La Figura~\ref{fig:speedup_medio} offre una sintesi più immediata: il diagramma a barre riassume lo speedup medio di ciascuna macchina sull'intera suite ridotta, sempre rispetto alla baseline. La RTX 2060 risulta la più rapida (fattore medio $\approx 4{,}6\times$), ma è seguita a brevissima distanza dalla MX450 ($\approx 4{,}5\times$) e poi dalla GTX 1660 Super ($\approx 3{,}5\times$). Questo esito è emblematico del regime overhead-bound: la MX450, nettamente inferiore sulla carta, va quasi quanto la RTX 2060 semplicemente perché a questa scala contano l'efficienza dell'host e dei driver, non la potenza di calcolo della GPU. I rapporti vanno quindi letti come indicazioni legate all'intero sistema, e non come misura della capacità di calcolo delle schede.
+La Figura~\ref{fig:speedup_medio} offre una sintesi più immediata: il diagramma a barre riassume lo speedup medio di ciascuna macchina sull'intera suite ridotta, sempre rispetto alla baseline. La RTX 2060 risulta la più rapida (fattore medio $\approx 4{,}6\times$), ma è seguita a brevissima distanza dalla MX450 ($\approx 4{,}5\times$) e poi dalla GTX 1660 Super ($\approx 3{,}5\times$). Questo esito è emblematico del regime overhead-bound: la MX450, nettamente inferiore sulla carta, ottiene un risultato vicino a quello della RTX 2060 perché a questa scala contano l'efficienza dell'host e dei driver, non la potenza di calcolo della GPU. I rapporti vanno quindi letti come indicazioni legate all'intero sistema, e non come misura della capacità di calcolo delle schede.
 
 \begin{figure}[htbp]
     \centering
@@ -253,7 +255,7 @@ Infine, il grafico sull'allocazione della memoria (Figura~\ref{fig:memoria_vs_N}
 \subsubsection{Stress test}
 
 \paragraph{Analisi dei tempi di esecuzione}
-Il primo segnale di questo cambio di marcia si vede chiaramente nel grafico dei tempi (Figura~\ref{fig:tempi_stress}). Le curve, in scala log-log, non sono più piatte: ora salgono in modo netto, con pendenza prossima a $2$, coerente con la complessità $O(N^2)$ del confronto a coppie. Questo conferma che il tempo di esecuzione dipende finalmente dai calcoli effettivi, mentre i tempi morti di avvio dei kernel sono diventati ininfluenti. Le gerarchie hardware si dispongono ora come ci si aspetta dalle specifiche tecniche: la RTX 2060 è la più rapida, seguita dalla GTX 1660 Super, dalla MX450 e infine dalla GTX 1650 Max-Q.
+Il passaggio di regime si vede chiaramente nel grafico dei tempi (Figura~\ref{fig:tempi_stress}). Le curve, in scala log-log, non sono più piatte: ora salgono in modo netto, con pendenza prossima a $2$, coerente con la complessità $O(N^2)$ del confronto a coppie (in scala log-log una legge $t \propto N^2$ appare infatti come una retta di pendenza $2$, poiché $\log t = 2\log N + \text{cost}$). Questo conferma che il tempo di esecuzione dipende finalmente dai calcoli effettivi, mentre i tempi morti di avvio dei kernel sono diventati ininfluenti. Le gerarchie hardware si dispongono ora come ci si aspetta dalle specifiche tecniche: la RTX 2060 è la più rapida, seguita dalla GTX 1660 Super, dalla MX450 e infine dalla GTX 1650 Max-Q.
 
 \begin{figure}[htbp]
     \centering
@@ -267,7 +269,7 @@ I valori numerici corrispondenti (tempo dei soli kernel, in millisecondi) sono r
 \input{tabella_tempi.tex}
 
 \paragraph{Lo speedup reale tra le schede}
-I grafici dello speedup (Figure~\ref{fig:speedup_stress} e \ref{fig:speedup_medio_stress}) mostrano ora il \emph{vero} rapporto di forza tra i chip: la RTX 2060 è circa $3\times$ più veloce della baseline (GTX 1650 Max-Q), con GTX 1660 Super e MX450 in posizione intermedia. È istruttivo confrontare questo valore con quello della suite ridotta: lì lo speedup medio era addirittura un po' più alto ($\approx 4\times$), ma era un dato fuorviante, gonfiato dalle differenze di overhead tra gli host e non dalla potenza delle GPU. Qui, misurando il solo tempo dei kernel a pieno carico, il distacco riflette finalmente la reale capacità di calcolo, depurata dai costi fissi di avvio. Non è quindi la RTX 2060 ad aver ``rallentato'': è la misura ad essere diventata corretta.
+I grafici dello speedup (Figure~\ref{fig:speedup_stress} e \ref{fig:speedup_medio_stress}) mostrano ora il reale divario di prestazioni tra le schede: la RTX 2060 è circa $3\times$ più veloce della baseline (GTX 1650 Max-Q), con GTX 1660 Super e MX450 in posizione intermedia. È istruttivo confrontare questo valore con quello della suite ridotta: lì lo speedup medio era addirittura più alto ($\approx 4{,}5\times$), ma era un dato fuorviante, gonfiato dalle differenze di overhead tra gli host e non dalla potenza delle GPU. Qui, misurando il solo tempo dei kernel a pieno carico, il distacco riflette finalmente la reale capacità di calcolo, depurata dai costi fissi di avvio. Non è quindi la RTX 2060 ad aver ``rallentato'': è la misura ad essere diventata corretta.
 
 È inoltre significativo notare come lo speedup misurato coincida quasi esattamente con il rapporto teorico tra le potenze di calcolo delle schede: la RTX 2060 ($\sim 7{,}2$~TFLOPS in FP32) è circa $3\times$ più veloce della GTX 1650 Max-Q ($\sim 2{,}3$~TFLOPS), in linea con il rapporto atteso $7{,}2/2{,}3 \approx 3{,}1\times$. Questa corrispondenza conferma che la metrica del solo tempo dei kernel misura effettivamente la capacità computazionale delle GPU, e non l'overhead del sistema host.
 
@@ -303,10 +305,10 @@ stato reimplementato come \emph{baseline sequenziale} in C puro
 (\texttt{src/cpu\_solver.c}, target \texttt{make cpu}), su un singolo thread e senza
 alcuna dipendenza da CUDA. Il baseline replica esattamente la semantica della versione
 GPU: stesse due fasi di test (Domain Redundancy e Pairwise), stessi criteri numerici e
-stesso trattamento dei vincoli mutuamente implicati. La trasposizione è omessa perché
+stesso trattamento delle disequazioni mutuamente implicate. La trasposizione è omessa perché
 su CPU l'accesso row-major alla matrice è già cache-friendly. La correttezza è stata
 verificata sia sui casi di test sia sull'intera suite grande: il baseline marca
-\emph{esattamente} gli stessi vincoli ridondanti di tutte e quattro le configurazioni GPU.
+\emph{esattamente} le stesse disequazioni ridondanti di tutte e quattro le configurazioni GPU.
 
 La misura è metodologicamente omogenea a quella delle GPU: si cronometra il solo tempo
 di calcolo (l'equivalente del tempo dei soli kernel, quindi al netto dei trasferimenti
@@ -342,10 +344,9 @@ circa $105\times$ (GTX 1650 Max-Q) a circa $330\times$ (RTX 2060), e perfino la 
 Lo speedup cresce con $N$ e si assesta su un asintoto una volta che la GPU è a pieno
 carico, coerentemente con la transizione al regime compute-bound già discussa.
 Includere nella misura anche la copia dei risultati device--host non cambierebbe il
-quadro: a queste dimensioni il trasferimento è marginale rispetto al calcolo. Questo
-confronto completa l'analisi delle prestazioni: i due ordini di grandezza di distanza
-tra CPU e GPU rappresentano il beneficio netto della parallelizzazione dell'algoritmo,
-al di là delle differenze tra le singole schede.
+quadro: a queste dimensioni il trasferimento è marginale rispetto al calcolo. I due
+ordini di grandezza di distanza tra CPU e GPU rappresentano il beneficio netto della
+parallelizzazione dell'algoritmo, al di là delle differenze tra le singole schede.
 
 \begin{figure}[htbp]
     \centering
