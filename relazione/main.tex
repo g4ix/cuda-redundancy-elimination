@@ -10,6 +10,7 @@
 \usepackage{amssymb}
 \usepackage{tocloft}
 \usepackage{booktabs}
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
 \usepackage{hyperref}
 \renewcommand{\cftsecleader}{\cftdotfill{\cftdotsep}} % Puntini per le Section
 \begin{document}
@@ -42,7 +43,31 @@
     {\large Anno Accademico: 2025/2026}
 
 \end{center}
-\vspace{1.5cm} % Spazio tra il Frontespizio e l'Indice
+\vspace{1cm} % Spazio tra il Frontespizio e l'Abstract
+
+\begin{center}
+    \begin{minipage}{0.85\textwidth}
+        \noindent\textbf{Abstract.} Data una famiglia di disequazioni lineari su variabili
+        limitate in un dominio, una disequazione è \emph{ridondante} se può essere rimossa
+        senza alterare l'insieme delle soluzioni ammissibili. Il progetto affronta il
+        rilevamento della ridondanza con un criterio basato sul minimo di caso peggiore nel
+        dominio, applicato sia rispetto ai soli bound delle variabili sia a tutte le coppie
+        di disequazioni: un test sufficiente, quindi privo di falsi positivi, il cui costo
+        $O(N^2)$ nel numero di disequazioni lo rende un candidato naturale alla
+        parallelizzazione. Presentiamo un'implementazione CUDA articolata in tre kernel
+        (trasposizione coalescente, \emph{Domain Redundancy} tramite parallel reduction,
+        test pairwise con tiling in shared memory) e la confrontiamo con un'implementazione
+        sequenziale in C. Su istanze fino a $N = 16384$ le quattro GPU testate risultano da
+        $105$ a $330$ volte più rapide del baseline sequenziale, con tempi che crescono
+        quadraticamente in $N$ e un'efficienza di scalabilità tra le schede compresa fra
+        $0{,}86$ e $1{,}03$ rispetto al throughput aggregato dei rispettivi multiprocessori.
+        Un \emph{ablation study} confronta infine due tecniche di riduzione (shared memory e
+        warp shuffle), mostrando che l'ottimizzazione di un kernel non critico non incide sul
+        tempo complessivo.
+    \end{minipage}
+\end{center}
+
+\vspace{1cm} % Spazio tra l'Abstract e l'Indice
 \begingroup
 \tableofcontents
 \endgroup

@@ -169,6 +169,23 @@ come metrica principale per confrontare le GPU proprio perché indipendente dall
 queste accortezze l'ordinamento delle schede torna stabile e coerente con la loro reale
 potenza di calcolo, e la crescita quadratica $O(N^2)$ emerge con chiarezza.
 
+\subsection{Riproducibilità degli esperimenti}
+
+Tutti i risultati riportati sono riproducibili a partire dal repository del progetto. I
+dataset non sono distribuiti come dati opachi ma \emph{rigenerabili}: lo script
+\texttt{system\_generator.py} accetta un seme esplicito (\texttt{--seed 42} per le suite
+usate qui) e produce byte per byte gli stessi file di input su qualunque macchina. La
+raccolta dei tempi è automatizzata da \texttt{benchmark.py}, che esegue il binario su tutta
+la suite, ripete ogni misura cinque volte, ne conserva la mediana e salva i dati grezzi in
+un file CSV per macchina; i grafici e le tabelle della relazione sono generati dagli stessi
+CSV con una seconda invocazione dello script, cosicché nessun numero riportato sia stato
+trascritto a mano. I CSV di tutte le configurazioni testate sono inclusi nel repository,
+insieme ai comandi esatti usati per ottenerli (riassunti nella Sezione~8). La correttezza è
+a sua volta verificabile con \texttt{run\_tests.sh}, che confronta l'output con gli esiti
+attesi dei casi di test. Le uniche grandezze non riproducibili in senso stretto sono i
+tempi assoluti, che dipendono dall'hardware: restano riproducibili i rapporti tra le
+configurazioni e l'andamento asintotico.
+
 \subsection{Occupazione di memoria}
 
 Per l'occupazione di memoria abbiamo scelto di riportare il \emph{footprint} dei dati calcolato
@@ -363,3 +380,51 @@ parallelizzazione dell'algoritmo, al di là delle differenze tra le singole sche
         $N$: crescita iniziale e assestamento asintotico a GPU satura.}
     \label{fig:speedup_cpu_vs_gpu}
 \end{figure}
+
+\subsection{Scalabilità ed efficienza}
+
+I dati raccolti permettono di leggere la scalabilità dell'implementazione su due assi
+distinti. Il primo è la scalabilità rispetto alla \emph{dimensione del problema} a hardware
+fissato: come mostrato sopra, il tempo cresce con pendenza $2$ in scala log-log, cioè
+l'implementazione parallela non altera la complessità $O(N^2)$ dell'algoritmo, ma ne riduce
+la costante moltiplicativa di due ordini di grandezza. Il secondo asse --- più interessante
+dal punto di vista del parallelismo --- è la scalabilità rispetto alle \emph{risorse di
+    calcolo} a problema fissato, che corrisponde alla nozione di \emph{strong scaling}: le
+quattro GPU differiscono per numero di multiprocessori (SM) e frequenza, e possiamo
+verificare se lo speedup osservato corrisponde all'aumento di capacità di calcolo
+aggregata.
+
+Assumendo come riferimento la GTX 1650 Max-Q, lo speedup atteso per una scheda con
+$\mathrm{SM}$ multiprocessori a frequenza $f$ è il rapporto dei prodotti
+$\mathrm{SM} \cdot f$ (a parità di architettura, qui sempre Turing, il throughput
+aggregato è proporzionale a questo prodotto). Definiamo l'\emph{efficienza di scalabilità}
+come il rapporto tra speedup misurato e speedup atteso: un valore prossimo a $1$ indica
+che l'algoritmo sfrutta le unità di calcolo aggiuntive in modo proporzionale.
+
+\begin{table}[htbp]
+    \centering
+    \renewcommand{\arraystretch}{1.3}
+    \begin{tabular}{l c c c c c}
+        \hline
+        \textbf{GPU}   & \textbf{SM} & \textbf{$f$ (GHz)} & \textbf{Speedup atteso} & \textbf{Speedup misurato} & \textbf{Efficienza} \\ \hline
+        GTX 1650 Max-Q & $16$        & $1{,}15$           & $1{,}00$                & $1{,}00$                  & ---                 \\
+        MX450          & $14$        & $1{,}58$           & $1{,}20$                & $1{,}07$                  & $0{,}89$            \\
+        GTX 1660 Super & $22$        & $1{,}78$           & $2{,}13$                & $1{,}82$                  & $0{,}86$            \\
+        RTX 2060       & $34$        & $1{,}65$           & $3{,}05$                & $3{,}03$                  & $0{,}99$            \\ \hline
+    \end{tabular}
+    \caption{Strong scaling tra le GPU a $N = 16384$, $M = 2$: speedup atteso in base al
+        throughput aggregato ($\mathrm{SM} \cdot f$, normalizzato sulla baseline), speedup
+        misurato sul tempo dei soli kernel ed efficienza di scalabilità come rapporto tra i due.}
+    \label{tab:scalabilita}
+\end{table}
+
+I risultati (Tabella~\ref{tab:scalabilita}) mostrano un'efficienza compresa tra $0{,}86$ e
+$0{,}99$, con lo stesso quadro a $M = 3$ (fra $0{,}93$ e $1{,}03$). La scalabilità è quindi
+buona e, sulla RTX 2060 --- la scheda con il maggior numero di SM --- praticamente ideale:
+un risultato atteso per un carico in cui i thread sono indipendenti, la memoria condivisa
+richiesta per blocco è minima e non esiste sincronizzazione tra blocchi, per cui
+all'aumentare degli SM il lavoro si distribuisce senza contese. Il deficit residuo delle due
+schede intermedie è compatibile con il fatto che il modello adottato considera solo unità di
+calcolo e frequenza, ignorando la banda di memoria: la MX450 in particolare dispone di un
+bus verso la memoria notevolmente più stretto, e il kernel pairwise, pur beneficiando del
+tiling in shared memory, resta soggetto al costo delle letture dalla memoria globale.

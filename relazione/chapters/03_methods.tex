@@ -7,6 +7,67 @@ L'implementazione sviluppata consiste in un algoritmo suddiviso in tre fasi prin
     \item il test pairwise per l'implicazione tra coppie di disequazioni.
 \end{enumerate}
 
+Dal punto di vista della decomposizione del lavoro si tratta di una \emph{data
+decomposition}: il problema non viene suddiviso in sotto-problemi di natura diversa, ma
+gli stessi calcoli vengono applicati in parallelo a porzioni distinte dei dati --- una
+disequazione per blocco nella fase di dominio, una coppia di disequazioni per thread nella
+fase pairwise. L'Algoritmo~\ref{alg:pipeline} riassume il flusso complessivo lato host,
+mentre gli Algoritmi~\ref{alg:domain} e~\ref{alg:pairwise} descrivono il lavoro svolto dal
+singolo blocco e dal singolo thread nei due kernel di test.
+
+\begin{algorithm}[H]
+    \caption{Pipeline lato host}
+    \label{alg:pipeline}
+    \KwIn{matrice $A$ ($N \times R$), termini noti $C$, bound $L$, $U$}
+    \KwOut{vettore booleano \texttt{IsRedundant} di lunghezza $N$}
+    copia $A$, $C$, $L$, $U$ da host a device\;
+    \texttt{IsRedundant} $\leftarrow$ \textbf{false} per ogni indice\;
+    $A^T \leftarrow$ \textsc{Transpose}$(A)$ \tcp*{kernel 1: tile in shared memory}
+    \textsc{DomainRedundancy}$(A^T, C, L, U)$ \tcp*{kernel 2: $N$ blocchi}
+    \textsc{PairwiseTest}$(A^T, C, L, U)$ \tcp*{kernel 3: griglia 2D su tutte le coppie}
+    copia \texttt{IsRedundant} da device a host\;
+\end{algorithm}
+
+\begin{algorithm}[H]
+    \caption{\textsc{DomainRedundancy} --- lavoro del blocco associato alla disequazione $i$}
+    \label{alg:domain}
+    $t \leftarrow$ indice del thread nel blocco\;
+    $s \leftarrow 0$ \tcp*{accumulatore privato, in registro}
+    \For{$k \leftarrow t$ \KwTo $R-1$ \textbf{step} 32}{
+        $a \leftarrow A^T[k][i]$\;
+        \lIf{$a > 0$}{$s \leftarrow s + a \cdot L[k]$}
+        \lElseIf{$a < 0$}{$s \leftarrow s + a \cdot U[k]$}
+    }
+    $M_i \leftarrow$ \textsc{Reduce}$_+(s)$ \tcp*{riduzione ad albero sui 32 thread}
+    \If{$t = 0$ \textbf{and} $M_i \ge C[i]$}{
+        \texttt{IsRedundant}$[i] \leftarrow$ \textbf{true}\;
+    }
+\end{algorithm}
+
+\begin{algorithm}[H]
+    \caption{\textsc{PairwiseTest} --- lavoro del thread associato alla coppia $(i,j)$}
+    \label{alg:pairwise}
+    \lIf{$i \ge N$ \textbf{or} $j \ge N$ \textbf{or} $i = j$}{il thread non produce risultati}
+    $\Delta \leftarrow C[j] - C[i]$\;
+    $M \leftarrow 0$; \quad $M_{\mathrm{rev}} \leftarrow 0$\;
+    \ForEach{tile di $\texttt{BLOCK\_DIM}$ variabili}{
+        i thread del blocco caricano cooperativamente il tile in shared memory\;
+        \textbf{sincronizzazione del blocco}\;
+        \For{ogni variabile $k$ del tile}{
+            $d \leftarrow A^T[k][j] - A^T[k][i]$\;
+            \lIf{$d > 0$}{$M \mathrel{+}= d \cdot L[k]$; \quad $M_{\mathrm{rev}} \mathrel{-}= d \cdot U[k]$}
+            \lElseIf{$d < 0$}{$M \mathrel{+}= d \cdot U[k]$; \quad $M_{\mathrm{rev}} \mathrel{-}= d \cdot L[k]$}
+        }
+        \textbf{sincronizzazione del blocco}\;
+    }
+    \If{$M \ge \Delta$}{
+        \tcp{se anche l'implicazione inversa vale, si conserva l'indice minore}
+        \If{$M_{\mathrm{rev}} < -\Delta$ \textbf{or} $j > i$}{
+            \texttt{IsRedundant}$[j] \leftarrow$ \textbf{true}\;
+        }
+    }
+\end{algorithm}
+
 \subsection{Trasposizione della matrice dei coefficienti}
 
 La matrice dei coefficienti $A \in \mathbb{R}^{n \times r}$ viene inizialmente copiata sulla GPU in formato row-major. Prima del calcolo principale, essa viene trasposta con un kernel dedicato che segue lo schema classico di trasposizione coalescente~\cite{harris_transpose}, ottenendo una rappresentazione $A^T$ più favorevole agli accessi in memoria durante il kernel di confronto pairwise. Il motivo è l'organizzazione degli accessi: nel kernel pairwise, thread consecutivi elaborano disequazioni consecutive e leggono allo stesso passo il medesimo coefficiente $k$ di righe diverse di $A$. In formato row-major queste letture cadono su celle distanti (stride $r$), mentre in $A^T$ sono celle adiacenti: gli accessi simultanei di un warp si fondono così in un'unica transazione \emph{coalescente} verso la memoria globale, invece di una transazione separata per thread.
@@ -29,7 +90,7 @@ Prima del test pairwise viene lanciato un kernel di \emph{Domain Redundancy} che
     \item \textbf{Riduzione ad albero logaritmico:} le somme parziali, salvate in memoria condivisa, vengono combinate dimezzando a ogni passo il numero di thread attivi, fino a ottenere il totale in $O(\log \texttt{DOMAIN\_BLOCK\_DIM})$ passi;
     \item \textbf{Scrittura del risultato:} il solo thread $0$ confronta il minimo con $c_i$ e, se $M_i \ge c_i$, marca la disequazione come ridondante.
 \end{enumerate}
-Il Parallel Reduction è un pattern cruciale in CUDA poiché combina $k$ valori in $O(\log k)$ passi sfruttando la parallelizzazione massiva, ed è uno dei pattern fondamentali della programmazione GPU~\cite{harris_reduction,kirkhwu}; la variante a indirizzamento sequenziale qui adottata è quella raccomandata per evitare i bank conflict~\cite{harris_reduction}. Il blocco è dimensionato su un warp intero ($32$ thread): oltre a evitare lo spreco di mezzo warp, questo rende possibile una variante equivalente della riduzione basata su \emph{warp shuffle}, che confrontiamo con quella in shared memory nell'\emph{ablation study} dedicato.
+Il Parallel Reduction è un pattern cruciale in CUDA poiché combina $k$ valori in $O(\log k)$ passi sfruttando la parallelizzazione massiva, ed è uno dei pattern fondamentali della programmazione GPU~\cite{harris_reduction,kirkhwu}; la variante a indirizzamento sequenziale qui adottata è quella raccomandata per evitare i bank conflict~\cite{harris_reduction}. La scelta ha un secondo vantaggio, legato alla \emph{divergenza}: poiché i thread ancora attivi a ogni passo sono quelli di indice più basso, essi restano contigui e la disattivazione progressiva avviene per warp interi, invece di alternare thread attivi e inattivi all'interno dello stesso warp come accadrebbe con l'indirizzamento interlacciato. Il blocco è dimensionato su un warp intero ($32$ thread): oltre a evitare lo spreco di mezzo warp, questo rende possibile una variante equivalente della riduzione basata su \emph{warp shuffle}, che confrontiamo con quella in shared memory nell'\emph{ablation study} dedicato.
 
 Va osservato che in questo kernel la lettura di $A^T$ \emph{non} è coalescente: i thread di uno stesso blocco leggono la colonna $i$ della trasposta con stride $N$. La trasposizione è infatti pensata per il kernel pairwise, dove il beneficio sugli accessi è determinante; per il solo kernel di dominio sarebbe stata più favorevole la matrice originale in formato row-major (accessi contigui per thread consecutivi). L'impatto pratico è trascurabile, dato che il kernel di dominio elabora poche variabili per disequazione e non costituisce il collo di bottiglia dell'algoritmo.
 
