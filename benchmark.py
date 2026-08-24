@@ -63,7 +63,7 @@ def parse_output(output):
     }
 
 
-def run_benchmarks(machine, binary, benchmark_dir, results_dir, repeats):
+def run_benchmarks(machine, binary, benchmark_dir, results_dir, repeats, threads=None):
     if not os.path.exists(binary):
         raise SystemExit("Binario '%s' non trovato: compila prima con 'make'." % binary)
     if not os.path.isdir(benchmark_dir):
@@ -73,13 +73,17 @@ def run_benchmarks(machine, binary, benchmark_dir, results_dir, repeats):
     if not files:
         raise SystemExit("Nessun file system_*.txt in '%s'." % benchmark_dir)
 
+    # Per la variante OpenMP: fissa il numero di thread nell'ambiente del processo
+    # figlio, cosi' il comando e' identico su Windows e Linux.
+    env = dict(os.environ, OMP_NUM_THREADS=str(threads)) if threads else None
+
     os.makedirs(results_dir, exist_ok=True)
     rows = []
     for f in files:
         path = os.path.join(benchmark_dir, f)
         ktimes, ttimes, dtimes, parsed = [], [], [], None
         for _ in range(repeats):
-            res = subprocess.run([binary, path], capture_output=True, text=True)
+            res = subprocess.run([binary, path], capture_output=True, text=True, env=env)
             p = parse_output(res.stdout)
             if p is None:
                 print("  [WARN] parsing fallito per", f)
@@ -228,6 +232,8 @@ def main():
     ap.add_argument("--results-dir", default="results/results_small", help="Cartella dei CSV dei risultati.")
     ap.add_argument("--plots-dir", default="plots/plots_small", help="Cartella di output dei grafici.")
     ap.add_argument("--repeats", type=int, default=5, help="Ripetizioni per file (mediana). Default 5.")
+    ap.add_argument("--threads", type=int, default=None,
+                    help="Numero di thread OpenMP (imposta OMP_NUM_THREADS per il binario). Solo per ./redundancy_checker_omp.")
     args = ap.parse_args()
 
     if args.plots:
@@ -235,7 +241,7 @@ def main():
     elif args.machine:
         binary = args.binary or find_binary()
         print("Macchina: %s | Binario: %s | Input: %s" % (args.machine, binary, args.benchmark_dir))
-        run_benchmarks(args.machine, binary, args.benchmark_dir, args.results_dir, args.repeats)
+        run_benchmarks(args.machine, binary, args.benchmark_dir, args.results_dir, args.repeats, args.threads)
     else:
         ap.error("specifica --machine <nome> per i dati, oppure --plots per i grafici.")
 

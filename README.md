@@ -177,6 +177,24 @@ python benchmark.py --machine ryzen3600_cpu --binary ./redundancy_checker_cpu \
 
 Copiando il CSV insieme a quelli delle GPU in `results/results_cpu_vs_gpu/` e rilanciando `--plots`, lo speedup viene calcolato automaticamente rispetto alla CPU (la macchina più lenta). La correttezza si verifica con `validate_tests.py --binary ./redundancy_checker_cpu`.
 
+### Variante OpenMP (strong scaling su CPU)
+
+`make omp` compila **lo stesso sorgente** `src/cpu_solver.c` con `-fopenmp`, producendo `redundancy_checker_omp`: le direttive `#pragma omp parallel for` sono attive solo quando il compilatore definisce `_OPENMP`, quindi le due versioni condividono esattamente il codice di calcolo e l'unica variabile del confronto è la parallelizzazione. Il risultato è deterministico e identico a quello sequenziale per qualsiasi numero di thread.
+
+Il numero di thread si passa con `--threads` (imposta `OMP_NUM_THREADS` per il processo figlio, così il comando è identico su Windows e Linux):
+
+```bash
+make omp
+python benchmark.py --machine ryzen3600_omp01 --binary ./redundancy_checker_omp --threads 1 \
+    --benchmark-dir benchmark/benchmark_large --results-dir results/results_omp
+# ... ripetere con --threads 2, 3, 6, 12 e le etichette omp02, omp03, omp06, omp12
+
+python benchmark.py --plots --results-dir results/results_omp \
+    --plots-dir plots/plots_omp --metric kernel
+```
+
+Lo speedup nei grafici viene calcolato rispetto alla configurazione più lenta (1 thread): è la curva di **strong scaling**.
+
 ### Ablation study: riduzione shared memory vs warp shuffle
 
 Confronto delle due implementazioni della riduzione nel kernel dominio, **sulla stessa GPU** (non serve il confronto tra macchine). Ogni run stampa `Domain kernel time (ms)`, che `benchmark.py` salva nella colonna `Domain_ms`: è la metrica giusta per questo confronto, perché sul tempo totale la differenza è mascherata dal kernel a coppie (il vero collo di bottiglia).

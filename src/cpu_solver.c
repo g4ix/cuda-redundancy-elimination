@@ -1,9 +1,9 @@
 /*
- * cpu_solver.c — Baseline CPU sequenziale per il confronto con la versione CUDA.
+ * cpu_solver.c — Baseline CPU per il confronto con la versione CUDA.
  *
  * Implementa lo STESSO algoritmo del binario GPU (stessa semantica, stessi
- * criteri, stesso tie-break sui vincoli mutuamente implicati), in C puro
- * single-thread, senza alcuna dipendenza da CUDA:
+ * criteri, stesso tie-break sulle disequazioni mutuamente implicate), in C puro,
+ * senza alcuna dipendenza da CUDA:
  *
  *   Fase 1: Domain Redundancy  — O(N*R)
  *   Fase 2: Pairwise Inequality — O(N^2 * R)
@@ -11,13 +11,20 @@
  * (La trasposizione non serve: su CPU l'accesso row-major ad A e' gia'
  *  cache-friendly.)
  *
+ * Lo stesso sorgente produce DUE eseguibili, come per l'ablation shared/shfl:
+ *   - senza flag        -> versione SEQUENZIALE  (make cpu)
+ *   - con -fopenmp      -> versione MULTITHREAD  (make omp)
+ * Le direttive OpenMP sono attive solo quando la macro _OPENMP e' definita dal
+ * compilatore, cosi' le due versioni condividono esattamente lo stesso codice di
+ * calcolo e l'unica variabile del confronto e' la parallelizzazione.
+ *
  * L'output replica il formato del binario CUDA, cosi' benchmark.py e
  * validate_tests.py funzionano senza modifiche:
  *
  *   python benchmark.py --machine ryzen3600_cpu --binary ./redundancy_checker_cpu \
  *       --benchmark-dir benchmark/benchmark_large --results-dir results/results_large
  *
- * Compilazione:  make cpu   (oppure: gcc -std=c99 -O3 -o redundancy_checker_cpu src/cpu_solver.c)
+ * Compilazione:  make cpu   /   make omp
  */
 
 #ifndef _WIN32
@@ -29,7 +36,13 @@
 #include <stdbool.h>
 #include <string.h>
 
-/* ---------- Timer monotono portabile (ms) ---------- */
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+
+/* ---------- Timer monotono portabile (ms) ----------
+ * Misuriamo tempo di parete (wall-clock): con piu' thread e' l'unica misura
+ * sensata, perche' il tempo di CPU sommerebbe il lavoro di tutti i core.      */
 #ifdef _WIN32
 #include <windows.h>
 static double now_ms(void) {
@@ -95,8 +108,12 @@ static bool readInput(const char *filename, System *s) {
     return true;
 }
 
-/* ---------- Fase 1: Domain Redundancy (stessa semantica del kernel GPU) ---------- */
+/* ---------- Fase 1: Domain Redundancy (stessa semantica del kernel GPU) ----------
+ * Ogni iterazione i e' indipendente e scrive solo IsRedundant[i]: nessuna corsa. */
 static void domainRedundancy(const System *s) {
+#ifdef _OPENMP
+    #pragma omp parallel for schedule(static)
+#endif
     for (int i = 0; i < s->N; ++i) {
         float m = 0.0f;
         for (int k = 0; k < s->R; ++k) {
@@ -108,8 +125,17 @@ static void domainRedundancy(const System *s) {
     }
 }
 
-/* ---------- Fase 2: Pairwise Inequality (stesso tie-break del kernel GPU) ---------- */
+/* ---------- Fase 2: Pairwise Inequality (stesso tie-break del kernel GPU) ----------
+ * Parallelizziamo il ciclo esterno: le coppie (i,j) sono indipendenti, i dati in
+ * lettura (A, C, L, U) sono condivisi e immutabili, e le uniche scritture sono
+ * IsRedundant[j] = true. Piu' thread possono scrivere sulla stessa cella, ma
+ * sempre lo stesso valore e senza mai rileggerla: e' la stessa "race benigna"
+ * della versione CUDA, quindi il risultato e' deterministico e identico a quello
+ * sequenziale, qualunque sia il numero di thread. */
 static void pairwiseRedundancy(const System *s) {
+#ifdef _OPENMP
+    #pragma omp parallel for schedule(static)
+#endif
     for (int i = 0; i < s->N; ++i) {
         for (int j = 0; j < s->N; ++j) {
             if (i == j) continue;
@@ -160,7 +186,11 @@ int main(int argc, char *argv[]) {
     for (int j = 0; j < s.R; ++j)
         printf("        L[%d] = %-10.2f <= x_%-2d <= %-10.2f = U[%d]\n", j, s.L[j], j, s.U[j], j);
     printf("\n");
+#ifdef _OPENMP
+    printf("Domain reduction: CPU OpenMP baseline (%d threads)\n\n", omp_get_max_threads());
+#else
     printf("Domain reduction: CPU sequential baseline (single thread)\n\n");
+#endif
 
     /* ===== Misura: solo il calcolo, esclusi I/O e allocazioni (come i kernel GPU) ===== */
     double t0 = now_ms();

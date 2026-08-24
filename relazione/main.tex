@@ -11,7 +11,9 @@
 \usepackage{tocloft}
 \usepackage{booktabs}
 \usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+\SetAlgorithmName{Algoritmo}{algoritmo}{Elenco degli algoritmi}
 \usepackage{hyperref}
+\hypersetup{hidelinks} % niente riquadri colorati attorno a riferimenti e citazioni
 \renewcommand{\cftsecleader}{\cftdotfill{\cftdotsep}} % Puntini per le Section
 \begin{document}
 \begin{center}
@@ -56,11 +58,13 @@
         $O(N^2)$ nel numero di disequazioni lo rende un candidato naturale alla
         parallelizzazione. Presentiamo un'implementazione CUDA articolata in tre kernel
         (trasposizione coalescente, \emph{Domain Redundancy} tramite parallel reduction,
-        test pairwise con tiling in shared memory) e la confrontiamo con un'implementazione
-        sequenziale in C. Su istanze fino a $N = 16384$ le quattro GPU testate risultano da
-        $105$ a $330$ volte più rapide del baseline sequenziale, con tempi che crescono
-        quadraticamente in $N$ e un'efficienza di scalabilità tra le schede compresa fra
-        $0{,}86$ e $1{,}03$ rispetto al throughput aggregato dei rispettivi multiprocessori.
+        test pairwise con tiling in shared memory) e la confrontiamo con due implementazioni
+        di riferimento in C: una sequenziale e una parallela su CPU multicore con OpenMP. Su
+        istanze fino a $N = 16384$ le quattro GPU testate risultano da $105$ a $330$ volte più
+        rapide del baseline sequenziale e fino a $35$ volte più rapide della CPU a pieno
+        carico, con tempi che crescono quadraticamente in $N$ e un'efficienza di scalabilità
+        tra le schede compresa fra $0{,}86$ e $1{,}03$ rispetto al throughput aggregato dei
+        rispettivi multiprocessori.
         Un \emph{ablation study} confronta infine due tecniche di riduzione (shared memory e
         warp shuffle), mostrando che l'ottimizzazione di un kernel non critico non incide sul
         tempo complessivo.

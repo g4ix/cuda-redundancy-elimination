@@ -322,8 +322,9 @@ stato reimplementato come \emph{baseline sequenziale} in C puro
 (\texttt{src/cpu\_solver.c}, target \texttt{make cpu}), su un singolo thread e senza
 alcuna dipendenza da CUDA. Il baseline replica esattamente la semantica della versione
 GPU: stesse due fasi di test (Domain Redundancy e Pairwise), stessi criteri numerici e
-stesso trattamento delle disequazioni mutuamente implicate. La trasposizione è omessa perché
-su CPU l'accesso row-major alla matrice è già cache-friendly. La correttezza è stata
+stesso trattamento delle disequazioni mutuamente implicate; il medesimo sorgente, compilato
+con \texttt{-fopenmp}, fornisce anche la variante multithread discussa più avanti. La
+trasposizione è omessa perché su CPU l'accesso row-major alla matrice è già cache-friendly. La correttezza è stata
 verificata sia sui casi di test sia sull'intera suite grande: il baseline marca
 \emph{esattamente} le stesse disequazioni ridondanti di tutte e quattro le configurazioni GPU.
 
@@ -381,10 +382,95 @@ parallelizzazione dell'algoritmo, al di là delle differenze tra le singole sche
     \label{fig:speedup_cpu_vs_gpu}
 \end{figure}
 
+\subsubsection{Parallelizzazione su CPU con OpenMP}
+
+Il confronto con il baseline sequenziale quantifica il guadagno complessivo della GPU, ma
+lascia aperta una domanda: quanta parte di quel guadagno è dovuta al \emph{parallelismo} in
+sé e quanta all'architettura specifica della GPU? Per separare i due effetti abbiamo
+introdotto un terzo termine di paragone, parallelizzando lo stesso algoritmo su CPU
+multicore con OpenMP.
+
+L'implementazione riusa \emph{lo stesso sorgente} del baseline: le direttive
+\texttt{\#pragma omp parallel for} sono racchiuse in blocchi condizionali attivi solo quando
+il compilatore definisce la macro \texttt{\_OPENMP}, cosicché \texttt{make cpu} e
+\texttt{make omp} producano due eseguibili che condividono esattamente il codice di calcolo e
+differiscano per la sola parallelizzazione. Il ciclo parallelizzato è quello esterno della
+fase pairwise, che itera sulle disequazioni di riferimento: le coppie $(i,j)$ sono
+indipendenti, i dati letti sono condivisi e immutabili, e le uniche scritture sono
+\texttt{IsRedundant[j] = true}. Si ripresenta quindi la stessa \emph{race condition benigna}
+discussa per il kernel CUDA --- più thread possono scrivere sulla medesima cella, ma sempre
+lo stesso valore e senza mai rileggerla --- il che rende superflua ogni sincronizzazione e
+garantisce un risultato deterministico: l'output è identico a quello sequenziale per
+qualunque numero di thread, come verificato sull'intera suite.
+
+\begin{table}[htbp]
+    \centering
+    \renewcommand{\arraystretch}{1.3}
+    \begin{tabular}{c r r c}
+        \hline
+        \textbf{Thread} & \textbf{Tempo (ms)} & \textbf{Speedup} & \textbf{Efficienza} \\ \hline
+        $1$  & $3696{,}2$ & $1{,}00\times$ & $1{,}00$ \\
+        $2$  & $1885{,}4$ & $1{,}96\times$ & $0{,}98$ \\
+        $3$  & $1275{,}7$ & $2{,}90\times$ & $0{,}97$ \\
+        $6$  & $660{,}9$  & $5{,}59\times$ & $0{,}93$ \\
+        $12$ & $383{,}7$  & $9{,}63\times$ & $0{,}80$ \\ \hline
+    \end{tabular}
+    \caption{Strong scaling della versione OpenMP su Ryzen 5 3600 (6 core fisici, 12 thread
+        logici), istanza $N = 16384$, $M = 2$. L'efficienza è il rapporto tra speedup
+        misurato e numero di thread. A $M = 3$ i valori sono analoghi (da $0{,}97$ a
+        $0{,}83$).}
+    \label{tab:openmp_scaling}
+\end{table}
+
+I risultati (Tabella~\ref{tab:openmp_scaling} e Figura~\ref{fig:omp_scaling}) mostrano uno
+strong scaling quasi ideale finché i thread non superano i core fisici: con $2$, $3$ e $6$
+thread l'efficienza resta fra $0{,}98$ e $0{,}93$. Il passaggio a $12$ thread produce ancora
+un miglioramento sensibile ($9{,}63\times$ complessivi), ma con efficienza in calo a $0{,}80$:
+il comportamento atteso per il \emph{simultaneous multithreading}, in cui i $12$ thread
+logici condividono $6$ unità di esecuzione fisiche e il secondo thread di ogni core sfrutta
+solo le risorse lasciate libere dal primo. Un controllo utile è il confronto fra la versione
+sequenziale pura ($3520$~ms) e quella OpenMP eseguita con un solo thread ($3696$~ms): la
+differenza del $5\%$ misura il costo di gestione del runtime OpenMP, ed è la ragione per cui
+usiamo quest'ultima come riferimento nel calcolo dello speedup, così da isolare l'effetto del
+parallelismo.
+
+La Figura~\ref{fig:omp_scaling} evidenzia inoltre un fenomeno già incontrato sulle GPU: la
+curva a $12$ thread non è piatta ma cresce con $N$, raggiungendo il valore asintotico solo
+oltre $N = 8192$. Sulle istanze più piccole il costo di creazione e sincronizzazione dei
+thread è confrontabile con il lavoro da svolgere, al punto che a $N = 1024$ la
+configurazione a $12$ thread risulta più lenta di quella a $6$. È lo stesso regime
+\emph{overhead-bound} osservato sulla suite piccola in ambito GPU, con la differenza che qui
+il costo fisso è quello del runtime OpenMP anziché quello di lancio dei kernel: un carico di
+lavoro insufficiente non giustifica il parallelismo, indipendentemente dalla tecnologia
+impiegata.
+
+\begin{figure}[htbp]
+    \centering
+    \includegraphics[width=1\textwidth]{plots_omp/confronto_speedup_macchine.png}
+    \caption{Strong scaling della versione OpenMP: speedup rispetto all'esecuzione a un
+        thread, al variare di $N$. Le configurazioni fino a $6$ thread saturano subito,
+        mentre quella a $12$ thread raggiunge il regime asintotico solo per $N$ grandi.}
+    \label{fig:omp_scaling}
+\end{figure}
+
+\paragraph{Confronto fra i tre paradigmi}
+Mettendo in fila le tre implementazioni sulla stessa istanza ($N = 16384$, $M = 2$) si
+ottiene il quadro complessivo: $3520$~ms in sequenziale, $384$~ms con OpenMP a $12$ thread,
+$10{,}9$~ms sulla RTX 2060. La parallelizzazione su CPU recupera quindi un fattore
+$\approx 9\times$, mentre la GPU aggiunge un ulteriore fattore $\approx 35\times$ rispetto
+alla CPU pienamente sfruttata (e resta $11{,}6\times$ più rapida anche nel caso della GPU più
+lenta del confronto, la GTX 1650 Max-Q). Il divario complessivo di due ordini di grandezza
+non è dunque attribuibile al solo fatto di ``eseguire in parallelo'': la CPU multicore
+esaurisce il proprio margine con poche unità di calcolo, mentre l'architettura GPU offre
+migliaia di thread hardware e una banda di memoria molto superiore, che questo algoritmo
+--- con lavoro uniforme, thread indipendenti e nessuna sincronizzazione globale --- è in
+grado di sfruttare quasi integralmente.
+
 \subsection{Scalabilità ed efficienza}
 
-I dati raccolti permettono di leggere la scalabilità dell'implementazione su due assi
-distinti. Il primo è la scalabilità rispetto alla \emph{dimensione del problema} a hardware
+Dopo aver misurato lo strong scaling della versione OpenMP rispetto al numero di thread,
+completiamo l'analisi con la scalabilità dell'implementazione CUDA. I dati raccolti
+permettono di leggerla su due assi distinti. Il primo è la scalabilità rispetto alla \emph{dimensione del problema} a hardware
 fissato: come mostrato sopra, il tempo cresce con pendenza $2$ in scala log-log, cioè
 l'implementazione parallela non altera la complessità $O(N^2)$ dell'algoritmo, ma ne riduce
 la costante moltiplicativa di due ordini di grandezza. Il secondo asse --- più interessante

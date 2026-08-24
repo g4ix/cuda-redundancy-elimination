@@ -61,6 +61,23 @@ Copiando il CSV così ottenuto insieme a quelli delle GPU in una cartella comune
 (\texttt{results/results\_cpu\_vs\_gpu}) e rilanciando \texttt{--plots} su di essa, lo
 speedup viene calcolato automaticamente rispetto alla macchina più lenta, cioè la CPU.
 
+\paragraph{Variante OpenMP}
+
+Il comando \texttt{make omp} compila lo stesso sorgente con \texttt{-fopenmp}, producendo
+\texttt{redundancy\_checker\_omp}. Il numero di thread si indica con l'opzione
+\texttt{--threads}, che imposta \texttt{OMP\_NUM\_THREADS} per il processo figlio:
+
+\begin{verbatim}
+make omp
+python benchmark.py --machine ryzen3600_omp06 --binary ./redundancy_checker_omp \
+    --threads 6 --benchmark-dir benchmark/benchmark_large \
+    --results-dir results/results_omp
+\end{verbatim}
+
+Ripetendo il comando per i diversi valori di \texttt{--threads} (con etichette distinte) e
+generando poi i grafici sulla cartella \texttt{results/results\_omp} si ottiene la curva di
+strong scaling, in cui lo speedup è calcolato rispetto alla configurazione a un thread.
+
 \paragraph{Ablation study (warp shuffle)}
 
 Per il confronto tra le due tecniche di riduzione (Sezione~6) si costruiscono entrambe le versioni con \texttt{make both}, che produce \texttt{redundancy\_checker} (shared memory) e \texttt{redundancy\_checker\_shfl} (warp shuffle). Le due versioni si misurano sulla stessa GPU con etichette distinte, indicando il binario da usare e una cartella dei risultati dedicata:
