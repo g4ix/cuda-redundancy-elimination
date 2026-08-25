@@ -6,6 +6,10 @@ redundancy_checker
 redundancy_checker.exe
 redundancy_checker_shfl
 redundancy_checker_shfl.exe
+redundancy_checker_cpu
+redundancy_checker_cpu.exe
+redundancy_checker_omp
+redundancy_checker_omp.exe
 build
 *.obj
 *.DS_Store
