@@ -1,30 +1,15 @@
 /*
- * cpu_solver.c — Baseline CPU per il confronto con la versione CUDA.
+ * Esecuzione seriale per il confronto con la versione CUDA.
  *
- * Implementa lo STESSO algoritmo del binario GPU (stessa semantica, stessi
- * criteri, stesso tie-break sulle disequazioni mutuamente implicate), in C puro,
- * senza alcuna dipendenza da CUDA:
- *
- *   Fase 1: Domain Redundancy  — O(N*R)
- *   Fase 2: Pairwise Inequality — O(N^2 * R)
- *
- * (La trasposizione non serve: su CPU l'accesso row-major ad A e' gia'
- *  cache-friendly.)
- *
- * Lo stesso sorgente produce DUE eseguibili, come per l'ablation shared/shfl:
+ * Lo stesso sorgente produce DUE eseguibili:
  *   - senza flag        -> versione SEQUENZIALE  (make cpu)
  *   - con -fopenmp      -> versione MULTITHREAD  (make omp)
- * Le direttive OpenMP sono attive solo quando la macro _OPENMP e' definita dal
- * compilatore, cosi' le due versioni condividono esattamente lo stesso codice di
- * calcolo e l'unica variabile del confronto e' la parallelizzazione.
  *
  * L'output replica il formato del binario CUDA, cosi' benchmark.py e
  * validate_tests.py funzionano senza modifiche:
  *
  *   python benchmark.py --machine ryzen3600_cpu --binary ./redundancy_checker_cpu \
  *       --benchmark-dir benchmark/benchmark_large --results-dir results/results_large
- *
- * Compilazione:  make cpu   /   make omp
  */
 
 #ifndef _WIN32
@@ -40,9 +25,7 @@
 #include <omp.h>
 #endif
 
-/* ---------- Timer monotono portabile (ms) ----------
- * Misuriamo tempo di parete (wall-clock): con piu' thread e' l'unica misura
- * sensata, perche' il tempo di CPU sommerebbe il lavoro di tutti i core.      */
+/* ---------- Timer monotono (ms) ---------- */
 #ifdef _WIN32
 #include <windows.h>
 static double now_ms(void) {
@@ -61,7 +44,6 @@ static double now_ms(void) {
 }
 #endif
 
-/* ---------- Dati ---------- */
 typedef struct {
     int N, R;
     float *A, *C, *L, *U;
@@ -108,8 +90,7 @@ static bool readInput(const char *filename, System *s) {
     return true;
 }
 
-/* ---------- Fase 1: Domain Redundancy (stessa semantica del kernel GPU) ----------
- * Ogni iterazione i e' indipendente e scrive solo IsRedundant[i]: nessuna corsa. */
+/* ---------- Fase 1: Domain Redundancy ---------- */
 static void domainRedundancy(const System *s) {
 #ifdef _OPENMP
     #pragma omp parallel for schedule(static)
@@ -125,13 +106,7 @@ static void domainRedundancy(const System *s) {
     }
 }
 
-/* ---------- Fase 2: Pairwise Inequality (stesso tie-break del kernel GPU) ----------
- * Parallelizziamo il ciclo esterno: le coppie (i,j) sono indipendenti, i dati in
- * lettura (A, C, L, U) sono condivisi e immutabili, e le uniche scritture sono
- * IsRedundant[j] = true. Piu' thread possono scrivere sulla stessa cella, ma
- * sempre lo stesso valore e senza mai rileggerla: e' la stessa "race benigna"
- * della versione CUDA, quindi il risultato e' deterministico e identico a quello
- * sequenziale, qualunque sia il numero di thread. */
+/* ---------- Fase 2: Pairwise Inequality ---------- */
 static void pairwiseRedundancy(const System *s) {
 #ifdef _OPENMP
     #pragma omp parallel for schedule(static)
@@ -151,13 +126,12 @@ static void pairwiseRedundancy(const System *s) {
             if (M >= Delta) {
                 bool reverse_implies = (M_rev >= -Delta);
                 if (!reverse_implies || j > i)
-                    s->IsRedundant[j] = true;  /* stessa regola della versione CUDA */
+                    s->IsRedundant[j] = true;  
             }
         }
     }
 }
 
-/* ---------- Stampa (stesso formato di utils.c per compatibilita' con gli script) ---------- */
 static void printSystemRows(const System *s, bool onlySurvivors) {
     for (int i = 0; i < s->N; ++i) {
         if (onlySurvivors && s->IsRedundant[i]) continue;
@@ -192,7 +166,7 @@ int main(int argc, char *argv[]) {
     printf("Domain reduction: CPU sequential baseline (single thread)\n\n");
 #endif
 
-    /* ===== Misura: solo il calcolo, esclusi I/O e allocazioni (come i kernel GPU) ===== */
+    /* Misura solo il calcolo, esclusi I/O e allocazioni */
     double t0 = now_ms();
     domainRedundancy(&s);
     double t1 = now_ms();
@@ -200,9 +174,10 @@ int main(int argc, char *argv[]) {
     double t2 = now_ms();
 
     double domain_ms = t1 - t0;
-    double kernel_ms = t2 - t0;   /* domain + pairwise: equivalente del "tempo kernel" GPU */
+    double pairwise_ms = t2 - t1;
+    double kernel_ms = t2 - t0;   /* domain + pairwise */
 
-    /* Footprint dei dati, stessa convenzione analitica del binario GPU */
+    /* Spazio in memoria occupato dalle strutture dati */
     size_t mem = (size_t)s.N * s.R * sizeof(float)
                + (size_t)s.N * sizeof(float)
                + (size_t)s.R * sizeof(float) * 2
@@ -227,7 +202,7 @@ int main(int argc, char *argv[]) {
 
     printf("Total redundant inequalities: %d / %d\n", redundant_count, s.N);
     printf("Domain kernel time (ms): %.3f\n", domain_ms);
-    printf("Kernel time (ms): %.3f\n", kernel_ms);
+    printf("Pairwise time (ms): %.3f\n", pairwise_ms);
     printf("Total elapsed time (CPU computation): %.3f ms\n", kernel_ms);
     printf("CPU memory usage: %zu B (%d MB)\n", mem, (int)(mem / (1024 * 1024)));
 
