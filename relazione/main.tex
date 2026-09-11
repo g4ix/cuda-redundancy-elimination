@@ -3,8 +3,6 @@
 \usepackage[margin=3cm]{geometry}
 \usepackage[italian]{babel}
 \usepackage{float}
-\usepackage{svg}
-\usepackage{subscript}
 \usepackage{verbatim}
 \usepackage{amsmath}
 \usepackage{amssymb}
@@ -50,14 +48,14 @@
 \begin{center}
     \begin{minipage}{0.85\textwidth}
         \noindent\textbf{Abstract.} Data una famiglia di disequazioni lineari su variabili
-        limitate in un dominio, una disequazione è \emph{ridondante} se può essere rimossa
+        limitate in un dominio, una disequazione è ridondante se può essere rimossa
         senza alterare l'insieme delle soluzioni ammissibili. Il progetto affronta il
         rilevamento della ridondanza con un criterio basato sul minimo di caso peggiore nel
         dominio, applicato sia rispetto ai soli bound delle variabili sia a tutte le coppie
         di disequazioni: un test sufficiente, quindi privo di falsi positivi, il cui costo
         $O(N^2)$ nel numero di disequazioni lo rende un candidato naturale alla
         parallelizzazione. Presentiamo un'implementazione CUDA articolata in tre kernel
-        (trasposizione coalescente, \emph{Domain Redundancy} tramite parallel reduction,
+        (trasposizione coalescente, Domain Redundancy tramite parallel reduction,
         test pairwise con tiling in shared memory) e la confrontiamo con due implementazioni
         di riferimento in C: una sequenziale e una parallela su CPU multicore con OpenMP. Su
         istanze fino a $N = 16384$ le quattro GPU testate risultano da $105$ a $330$ volte più

@@ -61,12 +61,12 @@ $$
 allora si ha $\sum_k a_{jk} x_k \ge c_i + M \ge c_i + \Delta = c_j$ per ogni punto ammissibile per $D_i$: la disequazione $D_j$ è quindi logicamente implicata da $D_i$ nel dominio considerato e può essere marcata come ridondante.
 
 \medskip
-\noindent\textbf{Osservazione (disequazioni mutuamente implicate):} Se due disequazioni si implicano a vicenda nel dominio (ad esempio disequazioni identiche o equivalenti), la condizione $M \ge \Delta$ è verificata in entrambe le direzioni. In tal caso la rimozione di \emph{entrambe} altererebbe l'insieme ammissibile: si conserva quindi sempre una delle due disequazioni, marcando come ridondante soltanto quella di indice maggiore.
+\noindent\textbf{Osservazione (disequazioni mutuamente implicate):} Se due disequazioni si implicano a vicenda nel dominio (ad esempio disequazioni identiche o equivalenti), la condizione $M \ge \Delta$ è verificata in entrambe le direzioni. In tal caso la rimozione di entrambe altererebbe l'insieme ammissibile: si conserva quindi sempre una delle due disequazioni, marcando come ridondante soltanto quella di indice maggiore.
 
 \subsection{Ridondanza rispetto al dominio}
 
 Un caso particolare (e più semplice) di ridondanza si verifica quando una disequazione è già garantita dai soli bound del dominio, cioè non richiede il supporto di altre disequazioni. Una disequazione $D_i$ è
-considerata \emph{ridondante rispetto al dominio} se anche nel punto che minimizza $\sum_k a_{ik} x_k$ sul dominio la disequazione resta soddisfatta: in tal caso essa vale per ogni $x$ ammissibile ed è quindi superflua. La condizione è:
+considerata ridondante rispetto al dominio se anche nel punto che minimizza $\sum_k a_{ik} x_k$ sul dominio la disequazione resta soddisfatta: in tal caso essa vale per ogni $x$ ammissibile ed è quindi superflua. La condizione è:
 
 $$
     \min_{x \in [l, u]} \sum_{k=1}^{r} a_{ik} x_k \ge c_i.
@@ -85,4 +85,4 @@ $$
 
 Se $M_i \ge c_i$, allora la disequazione è garantita dal dominio e può essere rimossa senza alterare l'insieme ammissibile.
 
-Questa condizione è \emph{sufficiente ma non necessaria} per la ridondanza complessiva, poiché non cattura le ridondanze dovute all'interazione tra disequazioni. Tuttavia, è facilmente parallelizzabile su GPU tramite la strategia di \textbf{Parallel Reduction}, rendendola conveniente come fase preliminare di screening prima del test pairwise.
+Questa condizione è sufficiente ma non necessaria per la ridondanza complessiva, poiché non cattura le ridondanze dovute all'interazione tra disequazioni. Tuttavia, è facilmente parallelizzabile su GPU tramite la strategia di Parallel Reduction, come fase preliminare di screening prima del test pairwise.

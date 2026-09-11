@@ -1,5 +1,5 @@
 /*
- * Esecuzione seriale per il confronto con la versione CUDA.
+ * Implementazioni di riferimento su CPU per il confronto con la versione CUDA.
  *
  * Lo stesso sorgente produce DUE eseguibili:
  *   - senza flag        -> versione SEQUENZIALE  (make cpu)
@@ -203,6 +203,7 @@ int main(int argc, char *argv[]) {
     printf("Total redundant inequalities: %d / %d\n", redundant_count, s.N);
     printf("Domain kernel time (ms): %.3f\n", domain_ms);
     printf("Pairwise time (ms): %.3f\n", pairwise_ms);
+    printf("Kernel time (ms): %.3f\n", kernel_ms);
     printf("Total elapsed time (CPU computation): %.3f ms\n", kernel_ms);
     printf("CPU memory usage: %zu B (%d MB)\n", mem, (int)(mem / (1024 * 1024)));
 

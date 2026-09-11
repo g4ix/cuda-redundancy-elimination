@@ -205,14 +205,18 @@ spazio non è mai un vincolo pratico, a differenza del tempo, che invece scala c
 
 \subsection{Analisi dei risultati}
 
-I test sono stati eseguiti su quattro diverse architetture hardware per confrontarne le prestazioni.
+I test sono stati eseguiti sulle quattro GPU descritte sopra e, come termine di paragone, sulla CPU della Macchina~2 in versione sequenziale e in versione parallela con OpenMP.
 
-Per caratterizzare il comportamento dell'algoritmo, abbiamo diviso i benchmark in due fasi:
+Per caratterizzare il comportamento dell'algoritmo, abbiamo organizzato i benchmark in quattro fasi successive:
 
 \begin{itemize}
     \item \textbf{Test su piccola scala:} in una prima fase, abbiamo mantenuto il problema su dimensioni ridotte, fermandoci a un massimo di 512 disequazioni ($N$) e lavorando con un numero di variabili ($M$) compreso tra 2 e 5.
 
     \item \textbf{Stress test:} una volta analizzato il comportamento di base, siamo passati a istanze molto più grandi, portando $N$ fino a $16384$ (con $M = 2$ e $3$) per far emergere i colli di bottiglia dell'hardware.
+
+    \item \textbf{Confronto con il baseline sequenziale:} per quantificare il guadagno effettivo della parallelizzazione, e non solo le differenze fra le schede.
+
+    \item \textbf{Confronto con OpenMP:} per distinguere il contributo del parallelismo in quanto tale da quello dell'architettura GPU.
 \end{itemize}
 
 \paragraph{Nota sulla ridondanza delle istanze generate}
@@ -288,7 +292,7 @@ I valori numerici corrispondenti (tempo dei soli kernel, in millisecondi) sono r
 \paragraph{Lo speedup reale tra le schede}
 I grafici dello speedup (Figure~\ref{fig:speedup_stress} e \ref{fig:speedup_medio_stress}) mostrano ora il reale divario di prestazioni tra le schede: la RTX 2060 è circa $3\times$ più veloce della baseline (GTX 1650 Max-Q), con GTX 1660 Super e MX450 in posizione intermedia. È istruttivo confrontare questo valore con quello della suite ridotta: lì lo speedup medio era addirittura più alto ($\approx 4{,}5\times$), ma era un dato fuorviante, gonfiato dalle differenze di overhead tra gli host e non dalla potenza delle GPU. Qui, misurando il solo tempo dei kernel a pieno carico, il distacco riflette finalmente la reale capacità di calcolo, depurata dai costi fissi di avvio. Non è quindi la RTX 2060 ad aver ``rallentato'': è la misura ad essere diventata corretta.
 
-È inoltre significativo notare come lo speedup misurato coincida quasi esattamente con il rapporto teorico tra le potenze di calcolo delle schede: la RTX 2060 ($\sim 7{,}2$~TFLOPS in FP32) è circa $3\times$ più veloce della GTX 1650 Max-Q ($\sim 2{,}3$~TFLOPS), in linea con il rapporto atteso $7{,}2/2{,}3 \approx 3{,}1\times$. Questa corrispondenza conferma che la metrica del solo tempo dei kernel misura effettivamente la capacità computazionale delle GPU, e non l'overhead del sistema host.
+È inoltre significativo notare come lo speedup misurato sia in linea con il rapporto teorico fra le capacità di calcolo delle schede: la RTX 2060 ($\sim 7{,}2$~TFLOPS in FP32) risulta circa $3\times$ più veloce della GTX 1650 Max-Q ($\sim 2{,}3$~TFLOPS), a fronte di un rapporto atteso di $7{,}2/2{,}3 \approx 3{,}1\times$. Questa corrispondenza conferma che la metrica del solo tempo dei kernel misura effettivamente la capacità computazionale delle GPU, e non l'overhead del sistema host; la verifica è ripresa in modo sistematico, e per tutte le schede, nella Sezione~\ref{sec:scalabilita}.
 
 \begin{figure}[htbp]
     \centering
@@ -467,6 +471,7 @@ migliaia di thread hardware e una banda di memoria molto superiore, che questo a
 grado di sfruttare quasi integralmente.
 
 \subsection{Scalabilità ed efficienza}
+\label{sec:scalabilita}
 
 Dopo aver misurato lo strong scaling della versione OpenMP rispetto al numero di thread,
 completiamo l'analisi con la scalabilità dell'implementazione CUDA. I dati raccolti
