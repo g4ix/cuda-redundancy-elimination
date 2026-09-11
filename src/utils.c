@@ -5,11 +5,11 @@
 #include <cuda_runtime.h>
 #include "utils.h" 
 
-// Funzione per l'allocazione della memoria Pinned sull'host
+// Funzione per l'allocazione della memoria page-locked sull'host
 bool allocateHostMemory(DataContainer* data) {
     if (data->N <= 0 || data->R <= 0) return false;
     
-    // Usiamo cudaMallocHost al posto di malloc per memoria Page-Locked (Pinned)
+    // cudaMallocHost per memoria page-locked 
     cudaError_t err1 = cudaMallocHost((void**)&data->A_host, data->N * data->R * sizeof(float));
     cudaError_t err2 = cudaMallocHost((void**)&data->C_host, data->N * sizeof(float));
     cudaError_t err3 = cudaMallocHost((void**)&data->L_host, data->R * sizeof(float));
@@ -30,7 +30,7 @@ bool allocateHostMemory(DataContainer* data) {
     return true;
 }
 
-// Funzione per liberare la memoria Pinned sull'host
+// Funzione per liberare la memoria page-locked sull'host
 void freeHostMemory(DataContainer* data) {
     if (data->A_host) cudaFreeHost(data->A_host);
     if (data->C_host) cudaFreeHost(data->C_host);
@@ -54,20 +54,20 @@ bool readInputFromFile(const char* filename, DataContainer* data) {
         return false;
     }
 
-    // 1. Legge N e R
+    // Legge N e R
     if (fscanf(inputFile, "%d %d", &data->N, &data->R) != 2) {
         fprintf(stderr, "Error: Unable to read N and R from file %s.\n", filename);
         fclose(inputFile);
         return false;
     }
 
-    // 2. Alloca la memoria host (pinned memory)
+    // Alloca la memoria host
     if (!allocateHostMemory(data)) {
         fclose(inputFile);
         return false;
     }
 
-    // 3. Legge matrice A e vettore C
+    // Legge matrice A e vettore C
     for (int i = 0; i < data->N; ++i) {
         for (int j = 0; j < data->R; ++j) {
             if (fscanf(inputFile, "%f", &data->A_host[i * data->R + j]) != 1) {
@@ -81,7 +81,7 @@ bool readInputFromFile(const char* filename, DataContainer* data) {
         }
     }
 
-    // 4. Legge L e U
+    // Legge L e U
     for (int j = 0; j < data->R; ++j) {
         if (fscanf(inputFile, "%f %f", &data->L_host[j], &data->U_host[j]) != 2) {
             fprintf(stderr, "Error: Insufficient data for domain constraints for variable x%d in file %s.\n", j, filename);
