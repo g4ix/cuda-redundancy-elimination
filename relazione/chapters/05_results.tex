@@ -127,7 +127,7 @@ decisioni finali si comprendono meglio alla luce dei problemi che le hanno motiv
 
 \paragraph{Primo approccio e suo limite}
 Le prime misure sono state raccolte su una suite di sistemi di dimensioni contenute ($N$ da
-$16$ a $512$), cronometrando il tempo \emph{end-to-end} dell'intera fase su GPU — quindi
+$16$ a $512$), cronometrando il tempo end-to-end dell'intera fase su GPU — quindi
 comprensivo di allocazioni, trasferimenti host--device, esecuzione dei kernel e
 deallocazioni. I risultati, però, erano difficili da interpretare: al crescere di $N$ i tempi
 restavano quasi piatti, le diverse GPU apparivano sostanzialmente indistinguibili tra loro, e
@@ -138,13 +138,13 @@ non si riuscivano a riprodurre.
 \paragraph{Diagnosi}
 L'analisi di questi dati ha mostrato che il problema era duplice. Da un lato, su
 istanze così piccole il carico di lavoro è semplicemente troppo ridotto: il tempo finisce per
-essere dominato da \emph{costi fissi} — inizializzazione del contesto CUDA, allocazioni,
+essere dominato da costi fissi — inizializzazione del contesto CUDA, allocazioni,
 trasferimenti sul bus PCIe, latenza di lancio dei kernel, sincronizzazioni — che dipendono da
 CPU, driver e bus, non dalla potenza di calcolo della GPU. In questo regime, detto
-\emph{overhead-bound}, la GPU non viene mai davvero messa alla prova. Dall'altro lato, la
+overhead-bound, la GPU non viene mai davvero messa alla prova. Dall'altro lato, la
 metrica che avevamo scelto (il tempo end-to-end) includeva proprio quell'overhead,
 mescolando il costo dell'hardware host con quello del calcolo vero e proprio. I valori
-anomali, invece, si sono rivelati un effetto di \emph{cold start}: la primissima esecuzione
+anomali, invece, si sono rivelati un effetto di cold start: la primissima esecuzione
 paga l'inizializzazione del contesto e parte con la GPU ancora a frequenze ridotte.
 
 \paragraph{Soluzione adottata}
@@ -152,34 +152,33 @@ Per arrivare a un confronto che avesse davvero senso, abbiamo introdotto due cor
 si completano a vicenda:
 \begin{itemize}
     \item \textbf{Una seconda suite di dataset con $N$ grandi} ($1024, 2048, 4096, 8192,
-          16384$), pensata apposta per portare l'algoritmo nel regime \emph{compute-bound},
+          16384$), pensata apposta per portare l'algoritmo nel regime compute-bound,
           dove il costo $O(N^2)$ del confronto a coppie finalmente domina sull'overhead e
           diventa osservabile;
     \item \textbf{La misura del tempo dei soli kernel}: usando gli eventi CUDA
           (\texttt{cudaEvent}) cronometriamo esclusivamente l'esecuzione dei tre kernel,
           lasciando fuori allocazioni e trasferimenti. A questo abbiamo aggiunto un
-          \emph{warm-up} — un primo passaggio non cronometrato che porta la GPU a regime di
+          warm-up — un primo passaggio non cronometrato che porta la GPU a regime di
           frequenza e scalda le cache — l'inizializzazione del contesto CUDA eseguita
-          \emph{prima} di iniziare a misurare, e la ripetizione di ogni misura conservando la
-          \emph{mediana}, per attutire il rumore.
+          prima di iniziare a misurare, e la ripetizione di ogni misura conservando la
+          mediana, per attutire il rumore.
 \end{itemize}
-Il binario finale riporta entrambe le quantità: il \emph{tempo dei soli kernel}, che usiamo
+Il binario finale riporta entrambe le quantità: il tempo dei soli kernel, che usiamo
 come metrica principale per confrontare le GPU proprio perché indipendente dall'host, e il
-\emph{tempo end-to-end} (kernel più copia dei risultati), lasciato come riferimento. Con
+tempo end-to-end (kernel più copia dei risultati), lasciato come riferimento. Con
 queste accortezze l'ordinamento delle schede torna stabile e coerente con la loro reale
 potenza di calcolo, e la crescita quadratica $O(N^2)$ emerge con chiarezza.
 
 \subsection{Riproducibilità degli esperimenti}
 
-Tutti i risultati riportati sono riproducibili a partire dal repository del progetto. I
-dataset non sono distribuiti come dati opachi ma \emph{rigenerabili}: lo script
+Tutti i risultati riportati sono riproducibili, i
+dataset sono rigenerabili: lo script
 \texttt{system\_generator.py} accetta un seme esplicito (\texttt{--seed 42} per le suite
-usate qui) e produce byte per byte gli stessi file di input su qualunque macchina. La
+usate qui) e riproduce gli stessi file di input su qualunque macchina. La
 raccolta dei tempi è automatizzata da \texttt{benchmark.py}, che esegue il binario su tutta
 la suite, ripete ogni misura cinque volte, ne conserva la mediana e salva i dati grezzi in
 un file CSV per macchina; i grafici e le tabelle della relazione sono generati dagli stessi
-CSV con una seconda invocazione dello script, cosicché nessun numero riportato sia stato
-trascritto a mano. I CSV di tutte le configurazioni testate sono inclusi nel repository,
+CSV. I CSV di tutte le configurazioni testate sono inclusi nel repository,
 insieme ai comandi esatti usati per ottenerli (riassunti nella Sezione~8). La correttezza è
 a sua volta verificabile con \texttt{run\_tests.sh}, che confronta l'output con gli esiti
 attesi dei casi di test. Le uniche grandezze non riproducibili in senso stretto sono i
@@ -188,24 +187,17 @@ configurazioni e l'andamento asintotico.
 
 \subsection{Occupazione di memoria}
 
-Per l'occupazione di memoria abbiamo scelto di riportare il \emph{footprint} dei dati calcolato
+Per l'occupazione di memoria abbiamo scelto di riportare il footprint dei dati calcolato
 analiticamente — cioè la somma delle allocazioni effettuate dall'algoritmo, dominata dalle due
 matrici $A$ e $A^T$ (quindi $O(N \cdot M)$) — piuttosto che la memoria realmente occupata sul
-dispositivo, che pure avremmo potuto leggere a runtime con \texttt{cudaMemGetInfo}. Il motivo
-è che quest'ultima misura, in questo contesto, avrebbe detto poco: è dominata dall'overhead del
-contesto CUDA (il driver riserva centinaia di MB indipendentemente da $N$, che avrebbero
-mascherato completamente i pochi MB effettivamente usati dai dati), ed è influenzata da tutto
-ciò che condivide la GPU in quel momento (desktop, altre applicazioni, e sui portatili persino
-la gestione dello schermo, spesso affidata alla stessa scheda). Il risultato sarebbe stato un
-dato rumoroso e legato alla macchina specifica, poco utile per un confronto. Il footprint
-calcolato analiticamente, al contrario, è esatto, riproducibile e identico su tutte le
-configurazioni testate. I dati confermano che la memoria cresce linearmente con $N$ e resta
+dispositivo. 
+I dati confermano che la memoria cresce linearmente con $N$ e resta
 comunque trascurabile — il picco, a $N=16384$ e $M=3$, è di circa $0{,}45$~MB — per cui lo
 spazio non è mai un vincolo pratico, a differenza del tempo, che invece scala con $O(N^2)$.
 
 \subsection{Analisi dei risultati}
 
-I test sono stati eseguiti sulle quattro GPU descritte sopra e, come termine di paragone, sulla CPU della Macchina~2 in versione sequenziale e in versione parallela con OpenMP.
+I test sono stati eseguiti sulle quattro macchine descritte sopra e, come termine di paragone, sulla CPU della Macchina~2 in versione sequenziale e in versione parallela con OpenMP.
 
 Per caratterizzare il comportamento dell'algoritmo, abbiamo organizzato i benchmark in quattro fasi successive:
 
@@ -214,7 +206,7 @@ Per caratterizzare il comportamento dell'algoritmo, abbiamo organizzato i benchm
 
     \item \textbf{Stress test:} una volta analizzato il comportamento di base, siamo passati a istanze molto più grandi, portando $N$ fino a $16384$ (con $M = 2$ e $3$) per far emergere i colli di bottiglia dell'hardware.
 
-    \item \textbf{Confronto con il baseline sequenziale:} per quantificare il guadagno effettivo della parallelizzazione, e non solo le differenze fra le schede.
+    \item \textbf{Confronto con la baseline sequenziale:} per quantificare il guadagno effettivo della parallelizzazione, e non solo le differenze fra le schede.
 
     \item \textbf{Confronto con OpenMP:} per distinguere il contributo del parallelismo in quanto tale da quello dell'architettura GPU.
 \end{itemize}
@@ -222,8 +214,7 @@ Per caratterizzare il comportamento dell'algoritmo, abbiamo organizzato i benchm
 \paragraph{Nota sulla ridondanza delle istanze generate}
 Con un numero così ridotto di variabili ($M \le 5$) e coefficienti casuali, le istanze
 generate risultano fortemente degeneri rispetto alla ridondanza: la quasi totalità delle
-disequazioni viene marcata come ridondante (ad esempio $16363$ su $16384$ nell'istanza più
-grande). Ai fini delle misure questo è irrilevante, perché il kernel pairwise esegue
+disequazioni viene marcata come ridondante. Ai fini delle misure questo è irrilevante, perché il kernel pairwise esegue
 comunque tutti i confronti $O(N^2)$ indipendentemente dall'esito: il costo non dipende
 dal numero di disequazioni marcate. I conteggi di ridondanza su queste istanze non vanno
 però letti come rappresentativi di problemi reali, coerentemente con l'osservazione
@@ -234,7 +225,7 @@ Di seguito vengono discussi i risultati principali emersi dai benchmark.
 \subsubsection{Test su piccola scala}
 
 \paragraph{Analisi dei tempi di esecuzione}
-Il grafico di Figura~\ref{fig:tempi_kernel} inquadra le condizioni operative dell'hardware. In questa fase riportiamo il tempo \emph{end-to-end} (comprensivo di trasferimenti e copia dei risultati): a queste dimensioni il tempo dei soli kernel sarebbe infatti dell'ordine dei microsecondi, vicino alla risoluzione del cronometro e quindi poco affidabile. Utilizzando una scala log-log si nota subito che i tempi rimangono pressoché costanti per tutte le macchine nell'intervallo $N \in [2^4, 2^9]$: con problemi così piccoli le GPU sono ampiamente sottoutilizzate. I valori misurati (frazioni di millisecondo) non dipendono dalla potenza di calcolo pura, ma sono dominati dall'overhead di lancio dei kernel, dall'inizializzazione e dalle latenze del bus. Di conseguenza le differenze tra le schede sono compresse e poco significative: rispecchiano più l'efficienza dell'host e dei driver che il numero di CUDA core, e non vanno interpretate come una misura della reale potenza delle GPU.
+Il grafico di Figura~\ref{fig:tempi_kernel} inquadra le condizioni operative dell'hardware. In questa fase riportiamo il tempo end-to-end (comprensivo di trasferimenti e copia dei risultati): a queste dimensioni il tempo dei soli kernel sarebbe dell'ordine dei microsecondi. Utilizzando una scala log-log si nota subito che i tempi rimangono pressoché costanti per tutte le macchine nell'intervallo $N \in [2^4, 2^9]$: con problemi così piccoli le GPU sono ampiamente sottoutilizzate. I valori misurati (frazioni di millisecondo) non dipendono dalla potenza di calcolo, ma sono dominati dall'overhead di lancio dei kernel, dall'inizializzazione e dalle latenze del bus. Di conseguenza le differenze tra le schede sono poco significative, non vanno quindi interpretate come una misura della reale potenza delle GPU.
 
 \begin{figure}[htbp]
     \centering
@@ -244,7 +235,7 @@ Il grafico di Figura~\ref{fig:tempi_kernel} inquadra le condizioni operative del
 \end{figure}
 
 \paragraph{Dinamica dello speedup relativo}
-Lo speedup relativo (Figura~\ref{fig:speedup_relativo}), calcolato rispetto alla macchina più lenta (la GTX 1650 Max-Q), conferma quanto detto: i distacchi sono contenuti (mediamente intorno a $4{,}5\times$ per le schede più rapide, con punte fino a circa $12\times$) e instabili al variare di $N$. Va sottolineato che in questo regime tali valori \emph{non} misurano la potenza di calcolo delle GPU: derivano in larga parte dalle differenze di overhead tra le piattaforme host (CPU, driver, bus). Il fatto che la GTX 1650 Max-Q risulti la più lenta è del resto spiegabile soprattutto con il suo essere una variante a basso consumo per portatili, penalizzata anche lato sistema. Il confronto realmente significativo tra le schede emergerà solo negli stress test.
+Lo speedup relativo (Figura~\ref{fig:speedup_relativo}), calcolato rispetto alla macchina più lenta (la GTX 1650 Max-Q), conferma quanto detto: le differenze sono contenute (mediamente intorno a $4{,}5\times$ per le schede più rapide, con punte fino a circa $12\times$) e instabili al variare di $N$. Va sottolineato che in questo regime tali valori non misurano la potenza di calcolo delle GPU: derivano in larga parte dalle differenze di overhead tra le piattaforme host (CPU, driver, bus). Il fatto che la GTX 1650 Max-Q risulti la più lenta è del resto spiegabile soprattutto con il suo essere una variante a basso consumo per portatili.
 
 \begin{figure}[htbp]
     \centering
@@ -254,7 +245,7 @@ Lo speedup relativo (Figura~\ref{fig:speedup_relativo}), calcolato rispetto alla
 \end{figure}
 
 \paragraph{Sintesi delle prestazioni medie}
-La Figura~\ref{fig:speedup_medio} offre una sintesi più immediata: il diagramma a barre riassume lo speedup medio di ciascuna macchina sull'intera suite ridotta, sempre rispetto alla baseline. La RTX 2060 risulta la più rapida (fattore medio $\approx 4{,}6\times$), ma è seguita a brevissima distanza dalla MX450 ($\approx 4{,}5\times$) e poi dalla GTX 1660 Super ($\approx 3{,}5\times$). Questo esito è emblematico del regime overhead-bound: la MX450, nettamente inferiore sulla carta, ottiene un risultato vicino a quello della RTX 2060 perché a questa scala contano l'efficienza dell'host e dei driver, non la potenza di calcolo della GPU. I rapporti vanno quindi letti come indicazioni legate all'intero sistema, e non come misura della capacità di calcolo delle schede.
+La Figura~\ref{fig:speedup_medio} offre una sintesi più immediata: il diagramma a barre riassume lo speedup medio di ciascuna macchina sull'intera suite di test su piccola scala, sempre rispetto alla baseline. La RTX 2060 risulta la più rapida (fattore medio $\approx 4{,}6\times$), ma è seguita a brevissima distanza dalla MX450 ($\approx 4{,}5\times$) e poi dalla GTX 1660 Super ($\approx 3{,}5\times$). Questo esito è emblematico del regime overhead-bound: la MX450, nettamente inferiore sulla carta, ottiene un risultato vicino a quello della RTX 2060 perché a questa scala contano l'efficienza dell'host e dei driver, non la potenza di calcolo della GPU. I rapporti vanno quindi letti come indicazioni legate all'intero sistema, e non come misura della capacità di calcolo delle schede.
 
 \begin{figure}[htbp]
     \centering
@@ -264,7 +255,7 @@ La Figura~\ref{fig:speedup_medio} offre una sintesi più immediata: il diagramma
 \end{figure}
 
 \paragraph{Validazione dell'occupazione di memoria}
-Infine, il grafico sull'allocazione della memoria (Figura~\ref{fig:memoria_vs_N}) è utile per verificare nella pratica la complessità spaziale teorica del nostro algoritmo. Come ci si aspettava, la crescita è perfettamente lineare, confermando un'occupazione proporzionale a $\mathcal{O}(N \cdot M)$. Il dato più rilevante sono i valori assoluti: anche nel caso peggiore della suite ridotta il consumo non supera i $22{,}5\,\text{KB}$, del tutto trascurabile rispetto ai GB di VRAM disponibili. Va precisato che questi dati risiedono \emph{sempre} nella memoria globale del dispositivo: la memoria condivisa (\textit{shared memory}) non ospita l'intero dataset, ma soltanto le piccole \textit{tile} usate dai kernel, il cui ingombro non dipende da $N$. Il footprint ridotto, quindi, non è la ragione dei tempi bassi a questa scala: come visto, qui il tempo è dominato dall'overhead, non dall'occupazione di memoria.
+Infine, il grafico sull'allocazione della memoria (Figura~\ref{fig:memoria_vs_N}) è utile per verificare nella pratica la complessità spaziale teorica del nostro algoritmo. Come ci si aspettava, la crescita è perfettamente lineare, confermando un'occupazione proporzionale a $\mathcal{O}(N \cdot M)$. Il dato più rilevante sono i valori assoluti: anche nel caso peggiore della suite di test su piccola scala il consumo non supera i $22{,}5\,\text{KB}$, del tutto trascurabile rispetto ai GB di VRAM disponibili. Va precisato che questi dati risiedono sempre nella memoria globale del dispositivo: la memoria condivisa non ospita l'intero dataset, ma soltanto le tile usate dai kernel, il cui ingombro non dipende da $N$. Il footprint ridotto, quindi, non è la ragione dei tempi bassi a questa scala: come visto, qui il tempo è dominato dall'overhead, non dall'occupazione di memoria.
 
 \begin{figure}[htbp]
     \centering
@@ -276,7 +267,7 @@ Infine, il grafico sull'allocazione della memoria (Figura~\ref{fig:memoria_vs_N}
 \subsubsection{Stress test}
 
 \paragraph{Analisi dei tempi di esecuzione}
-Il passaggio di regime si vede chiaramente nel grafico dei tempi (Figura~\ref{fig:tempi_stress}). Le curve, in scala log-log, non sono più piatte: ora salgono in modo netto, con pendenza prossima a $2$, coerente con la complessità $O(N^2)$ del confronto a coppie (in scala log-log una legge $t \propto N^2$ appare infatti come una retta di pendenza $2$, poiché $\log t = 2\log N + \text{cost}$). Questo conferma che il tempo di esecuzione dipende finalmente dai calcoli effettivi, mentre i tempi morti di avvio dei kernel sono diventati ininfluenti. Le gerarchie hardware si dispongono ora come ci si aspetta dalle specifiche tecniche: la RTX 2060 è la più rapida, seguita dalla GTX 1660 Super, dalla MX450 e infine dalla GTX 1650 Max-Q.
+La differenza si vede chiaramente nel grafico dei tempi (Figura~\ref{fig:tempi_stress}). Le curve, in scala log-log, non sono più piatte: ora salgono in modo netto, con pendenza prossima a $2$, coerente con la complessità $O(N^2)$ del confronto a coppie (in scala log-log una legge $t \propto N^2$ appare infatti come una retta di pendenza $2$, poiché $\log t = 2\log N + \text{cost}$). Questo conferma che il tempo di esecuzione dipende dai calcoli effettivi, mentre i tempi di avvio dei kernel sono diventati ininfluenti. Le gerarchie hardware si dispongono ora come ci si aspetta dalle specifiche tecniche: la RTX 2060 è la più rapida, seguita dalla GTX 1660 Super, dalla MX450 e infine dalla GTX 1650 Max-Q.
 
 \begin{figure}[htbp]
     \centering
@@ -290,7 +281,7 @@ I valori numerici corrispondenti (tempo dei soli kernel, in millisecondi) sono r
 \input{tabella_tempi.tex}
 
 \paragraph{Lo speedup reale tra le schede}
-I grafici dello speedup (Figure~\ref{fig:speedup_stress} e \ref{fig:speedup_medio_stress}) mostrano ora il reale divario di prestazioni tra le schede: la RTX 2060 è circa $3\times$ più veloce della baseline (GTX 1650 Max-Q), con GTX 1660 Super e MX450 in posizione intermedia. È istruttivo confrontare questo valore con quello della suite ridotta: lì lo speedup medio era addirittura più alto ($\approx 4{,}5\times$), ma era un dato fuorviante, gonfiato dalle differenze di overhead tra gli host e non dalla potenza delle GPU. Qui, misurando il solo tempo dei kernel a pieno carico, il distacco riflette finalmente la reale capacità di calcolo, depurata dai costi fissi di avvio. Non è quindi la RTX 2060 ad aver ``rallentato'': è la misura ad essere diventata corretta.
+I grafici dello speedup (Figure~\ref{fig:speedup_stress} e \ref{fig:speedup_medio_stress}) mostrano ora il reale divario di prestazioni tra le schede: la RTX 2060 è circa $3\times$ più veloce della baseline (GTX 1650 Max-Q), con GTX 1660 Super e MX450 in posizione intermedia. È istruttivo confrontare questo valore con quello della suite di test su piccola scala: lì lo speedup medio era addirittura più alto ($\approx 4{,}5\times$), ma era un dato fuorviante, gonfiato dalle differenze di overhead tra gli host e non dalla potenza delle GPU. Qui, misurando il solo tempo dei kernel a pieno carico, il distacco riflette finalmente la reale capacità di calcolo, depurata dai costi fissi di avvio.
 
 È inoltre significativo notare come lo speedup misurato sia in linea con il rapporto teorico fra le capacità di calcolo delle schede: la RTX 2060 ($\sim 7{,}2$~TFLOPS in FP32) risulta circa $3\times$ più veloce della GTX 1650 Max-Q ($\sim 2{,}3$~TFLOPS), a fronte di un rapporto atteso di $7{,}2/2{,}3 \approx 3{,}1\times$. Questa corrispondenza conferma che la metrica del solo tempo dei kernel misura effettivamente la capacità computazionale delle GPU, e non l'overhead del sistema host; la verifica è ripresa in modo sistematico, e per tutte le schede, nella Sezione~\ref{sec:scalabilita}.
 
@@ -309,7 +300,7 @@ I grafici dello speedup (Figure~\ref{fig:speedup_stress} e \ref{fig:speedup_medi
 \end{figure}
 
 \paragraph{Occupazione di memoria nello stress test}
-Infine, il grafico sulla memoria (Figura~\ref{fig:memoria_stress}) conferma la stessa crescita lineare anche alle alte cardinalità: a $N = 16384$ con $M = 3$ il dataset raggiunge circa $450\,\text{KB}$. Resta comunque un valore trascurabile rispetto alla VRAM delle schede (diversi GB), per cui lo spazio non costituisce mai un fattore limitante. È importante sottolineare che queste matrici risiedono \emph{sempre} nella memoria globale, sia con $N$ piccoli sia con $N$ grandi: non esiste alcuna transizione dalla memoria condivisa a quella globale al crescere di $N$, poiché la \textit{shared memory} è impiegata unicamente per le \textit{tile} interne ai kernel. Il rallentamento osservato in questo regime non dipende quindi da un cambio di livello di memoria, ma dal costo computazionale $O(N^2)$ del confronto a coppie, che a queste dimensioni domina il tempo di esecuzione.
+Infine, il grafico sulla memoria (Figura~\ref{fig:memoria_stress}) conferma la stessa crescita lineare anche alle alte cardinalità: a $N = 16384$ con $M = 3$ il dataset raggiunge circa $450\,\text{KB}$. Resta comunque un valore trascurabile rispetto alla VRAM delle schede (diversi GB), per cui lo spazio non costituisce mai un fattore limitante. È importante sottolineare che queste matrici risiedono sempre nella memoria globale, sia con $N$ piccoli sia con $N$ grandi: non esiste alcuna transizione dalla memoria condivisa a quella globale al crescere di $N$, poiché la shared memory è impiegata unicamente per le tile interne ai kernel. Il rallentamento osservato in questo regime non dipende quindi da un cambio di livello di memoria, ma dal costo computazionale $O(N^2)$ del confronto a coppie, che a queste dimensioni domina il tempo di esecuzione.
 
 \begin{figure}[htbp]
     \centering
@@ -318,19 +309,19 @@ Infine, il grafico sulla memoria (Figura~\ref{fig:memoria_stress}) conferma la s
     \label{fig:memoria_stress}
 \end{figure}
 
-\subsubsection{Confronto con il baseline sequenziale su CPU}
+\subsubsection{Confronto con la baseline sequenziale su CPU}
 
-I confronti fin qui presentati misurano le GPU \emph{tra loro}, ma non dicono ancora
+I confronti fin qui presentati misurano le GPU tra loro, ma non dicono ancora
 quanto si guadagni rispetto a un'esecuzione seriale: per quantificarlo, l'algoritmo è
-stato reimplementato come \emph{baseline sequenziale} in C puro
+stato reimplementato come baseline sequenziale in C puro
 (\texttt{src/cpu\_solver.c}, target \texttt{make cpu}), su un singolo thread e senza
-alcuna dipendenza da CUDA. Il baseline replica esattamente la semantica della versione
-GPU: stesse due fasi di test (Domain Redundancy e Pairwise), stessi criteri numerici e
+alcuna dipendenza da CUDA. La baseline replica esattamente la semantica della versione
+parallela: stesse due fasi di test (Domain Redundancy e Pairwise), stessi criteri numerici e
 stesso trattamento delle disequazioni mutuamente implicate; il medesimo sorgente, compilato
 con \texttt{-fopenmp}, fornisce anche la variante multithread discussa più avanti. La
 trasposizione è omessa perché su CPU l'accesso row-major alla matrice è già cache-friendly. La correttezza è stata
-verificata sia sui casi di test sia sull'intera suite grande: il baseline marca
-\emph{esattamente} le stesse disequazioni ridondanti di tutte e quattro le configurazioni GPU.
+verificata sia sui casi di test sia sull'intera suite grande: la baseline marca
+esattamente le stesse disequazioni ridondanti di tutte e quattro le configurazioni GPU.
 
 La misura è metodologicamente omogenea a quella delle GPU: si cronometra il solo tempo
 di calcolo (l'equivalente del tempo dei soli kernel, quindi al netto dei trasferimenti
@@ -351,7 +342,7 @@ utilizzato è il Ryzen~5~3600, cioè la CPU host della Macchina~2
         GTX 1660 Super          & $18{,}1$                  & $195\times$               & $20{,}3$            & $211\times$      \\
         RTX 2060                & $10{,}9$                  & $324\times$               & $12{,}9$            & $331\times$      \\ \hline
     \end{tabular}
-    \caption{Tempo di calcolo a $N=16384$ e speedup rispetto al baseline sequenziale su CPU
+    \caption{Tempo di calcolo a $N=16384$ e speedup rispetto alla baseline sequenziale su CPU
         (tempo dei soli kernel per le GPU, solo calcolo per la CPU; mediana di $5$ ripetizioni).}
     \label{tab:cpu_baseline}
 \end{table}
@@ -359,10 +350,10 @@ utilizzato è il Ryzen~5~3600, cioè la CPU host della Macchina~2
 I risultati a $N = 16384$ (Tabella~\ref{tab:cpu_baseline} e
 Figure~\ref{fig:tempi_cpu_vs_gpu},~\ref{fig:speedup_cpu_vs_gpu}) mostrano che il tempo
 CPU cresce con la stessa pendenza quadratica $O(N^2)$ delle GPU, ma su una scala
-completamente diversa: il baseline impiega $3{,}5$--$4{,}3$ secondi dove le GPU restano
+completamente diversa: la baseline impiega $3{,}5$--$4{,}3$ secondi dove le GPU restano
 tra gli $11$ e i $41$ millisecondi. Lo speedup della parallelizzazione va quindi da
 circa $105\times$ (GTX 1650 Max-Q) a circa $330\times$ (RTX 2060), e perfino la MX450
---- la scheda più modesta del confronto --- supera il baseline di oltre $110\times$.
+--- la scheda più modesta del confronto --- supera la baseline di oltre $110\times$.
 Lo speedup cresce con $N$ e si assesta su un asintoto una volta che la GPU è a pieno
 carico, coerentemente con la transizione al regime compute-bound già discussa.
 Includere nella misura anche la copia dei risultati device--host non cambierebbe il
@@ -373,7 +364,7 @@ parallelizzazione dell'algoritmo, al di là delle differenze tra le singole sche
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=0.8\textwidth]{plots_cpu_vs_gpu/confronto_tempi_macchine.png}
-    \caption{Tempi di calcolo (scala log-log) delle quattro GPU e del baseline
+    \caption{Tempi di calcolo (scala log-log) delle quattro GPU e della baseline
         sequenziale su CPU (Ryzen 5 3600, singolo thread) sulla suite grande.}
     \label{fig:tempi_cpu_vs_gpu}
 \end{figure}
@@ -381,27 +372,27 @@ parallelizzazione dell'algoritmo, al di là delle differenze tra le singole sche
 \begin{figure}[htbp]
     \centering
     \includegraphics[width=1\textwidth]{plots_cpu_vs_gpu/confronto_speedup_macchine.png}
-    \caption{Speedup delle GPU rispetto al baseline sequenziale su CPU in funzione di
+    \caption{Speedup delle GPU rispetto alla baseline sequenziale su CPU in funzione di
         $N$: crescita iniziale e assestamento asintotico a GPU satura.}
     \label{fig:speedup_cpu_vs_gpu}
 \end{figure}
 
 \subsubsection{Parallelizzazione su CPU con OpenMP}
 
-Il confronto con il baseline sequenziale quantifica il guadagno complessivo della GPU, ma
-lascia aperta una domanda: quanta parte di quel guadagno è dovuta al \emph{parallelismo} in
+Il confronto con la baseline sequenziale quantifica il guadagno complessivo della GPU, ma
+lascia aperta una domanda: quanta parte di quel guadagno è dovuta al parallelismo in
 sé e quanta all'architettura specifica della GPU? Per separare i due effetti abbiamo
 introdotto un terzo termine di paragone, parallelizzando lo stesso algoritmo su CPU
 multicore con OpenMP.
 
-L'implementazione riusa \emph{lo stesso sorgente} del baseline: le direttive
+L'implementazione riusa lo stesso sorgente della baseline: le direttive
 \texttt{\#pragma omp parallel for} sono racchiuse in blocchi condizionali attivi solo quando
 il compilatore definisce la macro \texttt{\_OPENMP}, cosicché \texttt{make cpu} e
 \texttt{make omp} producano due eseguibili che condividono esattamente il codice di calcolo e
 differiscano per la sola parallelizzazione. Il ciclo parallelizzato è quello esterno della
 fase pairwise, che itera sulle disequazioni di riferimento: le coppie $(i,j)$ sono
 indipendenti, i dati letti sono condivisi e immutabili, e le uniche scritture sono
-\texttt{IsRedundant[j] = true}. Si ripresenta quindi la stessa \emph{race condition benigna}
+\texttt{IsRedundant[j] = true}. Si ripresenta quindi la stessa race condition benigna
 discussa per il kernel CUDA --- più thread possono scrivere sulla medesima cella, ma sempre
 lo stesso valore e senza mai rileggerla --- il che rende superflua ogni sincronizzazione e
 garantisce un risultato deterministico: l'output è identico a quello sequenziale per
@@ -413,11 +404,11 @@ qualunque numero di thread, come verificato sull'intera suite.
     \begin{tabular}{c r r c}
         \hline
         \textbf{Thread} & \textbf{Tempo (ms)} & \textbf{Speedup} & \textbf{Efficienza} \\ \hline
-        $1$  & $3696{,}2$ & $1{,}00\times$ & $1{,}00$ \\
-        $2$  & $1885{,}4$ & $1{,}96\times$ & $0{,}98$ \\
-        $3$  & $1275{,}7$ & $2{,}90\times$ & $0{,}97$ \\
-        $6$  & $660{,}9$  & $5{,}59\times$ & $0{,}93$ \\
-        $12$ & $383{,}7$  & $9{,}63\times$ & $0{,}80$ \\ \hline
+        $1$             & $3696{,}2$          & $1{,}00\times$   & $1{,}00$            \\
+        $2$             & $1885{,}4$          & $1{,}96\times$   & $0{,}98$            \\
+        $3$             & $1275{,}7$          & $2{,}90\times$   & $0{,}97$            \\
+        $6$             & $660{,}9$           & $5{,}59\times$   & $0{,}93$            \\
+        $12$            & $383{,}7$           & $9{,}63\times$   & $0{,}80$            \\ \hline
     \end{tabular}
     \caption{Strong scaling della versione OpenMP su Ryzen 5 3600 (6 core fisici, 12 thread
         logici), istanza $N = 16384$, $M = 2$. L'efficienza è il rapporto tra speedup
@@ -430,7 +421,7 @@ I risultati (Tabella~\ref{tab:openmp_scaling} e Figura~\ref{fig:omp_scaling}) mo
 strong scaling quasi ideale finché i thread non superano i core fisici: con $2$, $3$ e $6$
 thread l'efficienza resta fra $0{,}98$ e $0{,}93$. Il passaggio a $12$ thread produce ancora
 un miglioramento sensibile ($9{,}63\times$ complessivi), ma con efficienza in calo a $0{,}80$:
-il comportamento atteso per il \emph{simultaneous multithreading}, in cui i $12$ thread
+il comportamento atteso per il simultaneous multithreading, in cui i $12$ thread
 logici condividono $6$ unità di esecuzione fisiche e il secondo thread di ogni core sfrutta
 solo le risorse lasciate libere dal primo. Un controllo utile è il confronto fra la versione
 sequenziale pura ($3520$~ms) e quella OpenMP eseguita con un solo thread ($3696$~ms): la
@@ -443,7 +434,7 @@ curva a $12$ thread non è piatta ma cresce con $N$, raggiungendo il valore asin
 oltre $N = 8192$. Sulle istanze più piccole il costo di creazione e sincronizzazione dei
 thread è confrontabile con il lavoro da svolgere, al punto che a $N = 1024$ la
 configurazione a $12$ thread risulta più lenta di quella a $6$. È lo stesso regime
-\emph{overhead-bound} osservato sulla suite piccola in ambito GPU, con la differenza che qui
+overhead-bound osservato sulla suite piccola in ambito GPU, con la differenza che qui
 il costo fisso è quello del runtime OpenMP anziché quello di lancio dei kernel: un carico di
 lavoro insufficiente non giustifica il parallelismo, indipendentemente dalla tecnologia
 impiegata.
@@ -457,7 +448,7 @@ impiegata.
     \label{fig:omp_scaling}
 \end{figure}
 
-\paragraph{Confronto fra i tre paradigmi}
+\paragraph{Confronto fra le tre implementazioni}
 Mettendo in fila le tre implementazioni sulla stessa istanza ($N = 16384$, $M = 2$) si
 ottiene il quadro complessivo: $3520$~ms in sequenziale, $384$~ms con OpenMP a $12$ thread,
 $10{,}9$~ms sulla RTX 2060. La parallelizzazione su CPU recupera quindi un fattore
@@ -475,12 +466,12 @@ grado di sfruttare quasi integralmente.
 
 Dopo aver misurato lo strong scaling della versione OpenMP rispetto al numero di thread,
 completiamo l'analisi con la scalabilità dell'implementazione CUDA. I dati raccolti
-permettono di leggerla su due assi distinti. Il primo è la scalabilità rispetto alla \emph{dimensione del problema} a hardware
+permettono di leggerla su due assi distinti. Il primo è la scalabilità rispetto alla dimensione del problema a hardware
 fissato: come mostrato sopra, il tempo cresce con pendenza $2$ in scala log-log, cioè
 l'implementazione parallela non altera la complessità $O(N^2)$ dell'algoritmo, ma ne riduce
 la costante moltiplicativa di due ordini di grandezza. Il secondo asse --- più interessante
-dal punto di vista del parallelismo --- è la scalabilità rispetto alle \emph{risorse di
-    calcolo} a problema fissato, che corrisponde alla nozione di \emph{strong scaling}: le
+dal punto di vista del parallelismo --- è la scalabilità rispetto alle risorse di
+calcolo a problema fissato, che corrisponde alla nozione di strong scaling: le
 quattro GPU differiscono per numero di multiprocessori (SM) e frequenza, e possiamo
 verificare se lo speedup osservato corrisponde all'aumento di capacità di calcolo
 aggregata.
@@ -488,7 +479,7 @@ aggregata.
 Assumendo come riferimento la GTX 1650 Max-Q, lo speedup atteso per una scheda con
 $\mathrm{SM}$ multiprocessori a frequenza $f$ è il rapporto dei prodotti
 $\mathrm{SM} \cdot f$ (a parità di architettura, qui sempre Turing, il throughput
-aggregato è proporzionale a questo prodotto). Definiamo l'\emph{efficienza di scalabilità}
+aggregato è proporzionale a questo prodotto). Definiamo l'efficienza di scalabilità
 come il rapporto tra speedup misurato e speedup atteso: un valore prossimo a $1$ indica
 che l'algoritmo sfrutta le unità di calcolo aggiuntive in modo proporzionale.
 
