@@ -389,8 +389,9 @@ L'implementazione riusa lo stesso sorgente della baseline: le direttive
 \texttt{\#pragma omp parallel for} sono racchiuse in blocchi condizionali attivi solo quando
 il compilatore definisce la macro \texttt{\_OPENMP}, cosicché \texttt{make cpu} e
 \texttt{make omp} producano due eseguibili che condividono esattamente il codice di calcolo e
-differiscano per la sola parallelizzazione. Il ciclo parallelizzato è quello esterno della
-fase pairwise, che itera sulle disequazioni di riferimento: le coppie $(i,j)$ sono
+differiscano per la sola parallelizzazione. Le direttive sono due, una per ciascuna fase, ma
+quella che conta è sul ciclo esterno del test pairwise, dove si concentra il lavoro
+$O(N^2)$: itera sulle disequazioni di riferimento, e le coppie $(i,j)$ sono
 indipendenti, i dati letti sono condivisi e immutabili, e le uniche scritture sono
 \texttt{IsRedundant[j] = true}. Si ripresenta quindi la stessa race condition benigna
 discussa per il kernel CUDA --- più thread possono scrivere sulla medesima cella, ma sempre
@@ -421,9 +422,12 @@ I risultati (Tabella~\ref{tab:openmp_scaling} e Figura~\ref{fig:omp_scaling}) mo
 strong scaling quasi ideale finché i thread non superano i core fisici: con $2$, $3$ e $6$
 thread l'efficienza resta fra $0{,}98$ e $0{,}93$. Il passaggio a $12$ thread produce ancora
 un miglioramento sensibile ($9{,}63\times$ complessivi), ma con efficienza in calo a $0{,}80$:
-il comportamento atteso per il simultaneous multithreading, in cui i $12$ thread
-logici condividono $6$ unità di esecuzione fisiche e il secondo thread di ogni core sfrutta
-solo le risorse lasciate libere dal primo. Un controllo utile è il confronto fra la versione
+il comportamento atteso oltre il numero di core fisici, dove entra in gioco il
+\emph{simultaneous multithreading}. Il processore espone due thread logici per ogni core
+fisico, ma i due condividono le stesse unità di esecuzione e si alternano su di esse,
+cosicché il secondo sfrutta i cicli in cui il primo è in stallo, tipicamente in attesa della
+memoria~\cite{hennessy}. Il guadagno è reale, perché quei cicli andrebbero altrimenti
+perduti, ma non può essere un raddoppio: le unità di calcolo restano sei. Un controllo utile è il confronto fra la versione
 sequenziale pura ($3520$~ms) e quella OpenMP eseguita con un solo thread ($3696$~ms): la
 differenza del $5\%$ misura il costo di gestione del runtime OpenMP, ed è la ragione per cui
 usiamo quest'ultima come riferimento nel calcolo dello speedup, così da isolare l'effetto del

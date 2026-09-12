@@ -25,7 +25,7 @@ della sola tecnica di riduzione.
 Nella riduzione in shared memory i thread del blocco scrivono i propri risultati
 parziali in un array condiviso e li combinano in $\log_2$ passi, sincronizzandosi con
 \texttt{\_\_syncthreads()} ad ogni passo. La variante con warp shuffle sfrutta
-invece l'istruzione \texttt{\_\_shfl\_down\_sync}~\cite{lin_warp,cudaguide}, che consente a un thread di leggere
+invece l'istruzione \texttt{\_\_shfl\_down\_sync}, che consente a un thread di leggere
 direttamente il registro di un altro thread dello stesso warp, senza passare
 dalla memoria condivisa. La riduzione avviene quindi interamente nei registri:
 \begin{itemize}

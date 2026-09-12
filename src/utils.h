@@ -21,9 +21,9 @@ typedef struct {
 extern "C" {
 #endif
 
-// Funzione per allocare memoria sul device
+// Funzione per allocare memoria sull'host
 bool allocateHostMemory(DataContainer* data);
-// Funnzione per liberare la memoria allocata sul device
+// Funnzione per liberare la memoria allocata sull'host
 void freeHostMemory(DataContainer* data);
 // Funzione per leggere i dati di input da un file
 bool readInputFromFile(const char* filename, DataContainer* data);

@@ -1,6 +1,6 @@
 @echo off
-REM Test execution script for Windows PowerShell
-REM Usage: run_tests.bat
+REM Script per esecuzione su Windows
+REM Utilizzo: run_tests.bat
 
 setlocal enabledelayedexpansion
 
@@ -46,11 +46,18 @@ call %BINARY% %TEST_DIR%\hidden_redundancy.txt > test4_output.txt 2>&1
 type test4_output.txt
 echo.
 
+REM Test 5: Mutual Implication (tie-break)
+echo Test 5: mutual_implication.txt
+echo ============================================================
+call %BINARY% %TEST_DIR%\mutual_implication.txt > test5_output.txt 2>&1
+type test5_output.txt
+echo.
+
 echo ============================================================
 echo All test outputs saved to test1_output.txt, test2_output.txt, etc.
 echo ============================================================
 
-REM Run Python validation if available
+REM Eseguire la validazione automatica con Python se disponibile
 where python >nul 2>nul
 if %ERRORLEVEL% EQU 0 (
     echo.

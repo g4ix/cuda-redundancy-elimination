@@ -1,6 +1,6 @@
 #!/bin/bash
-# Test execution script for Linux/macOS
-# Usage: chmod +x run_tests.sh && ./run_tests.sh
+# Script esecuzione per Linux/macOS
+# Utilizzo: chmod +x run_tests.sh && ./run_tests.sh
 
 BINARY="./redundancy_checker"
 TEST_DIR="test"
@@ -43,11 +43,17 @@ echo "============================================================"
 $BINARY $TEST_DIR/hidden_redundancy.txt | tee "$OUT_DIR/hidden_redundancy_out.txt"
 echo ""
 
+# Test 5: Mutual Implication (tie-break)
+echo "Test 5: mutual_implication.txt"
+echo "============================================================"
+$BINARY $TEST_DIR/mutual_implication.txt | tee "$OUT_DIR/mutual_implication_out.txt"
+echo ""
+
 echo "============================================================"
 echo "All test outputs saved to $OUT_DIR/"
 echo "============================================================"
 
-# Run Python validation if available
+# Eseguire la validazione automatica con Python se disponibile
 if command -v python3 &> /dev/null; then
     echo ""
     echo "Running automated validation..."

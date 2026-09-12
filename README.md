@@ -223,7 +223,7 @@ Con la suite piccola (R ∈ {2,3,4,5}) il tempo del kernel dominio è dominato d
 src/
   cuda_solver.cu     # Kernel CUDA + main (trasposizione coalesced, shared memory, i tre kernel)
   utils.c/.h         # I/O da file e gestione memoria host (pinned memory)
-test/                # Casi di test piccoli con esito atteso noto, verificabili a mano
+test/                # 5 casi piccoli con esito atteso noto, uno per ramo dell'algoritmo
 run_tests.sh/.bat    # Esegue il binario su tutti i test/ e lancia validate_tests.py
 validate_tests.py    # Confronta l'output del binario con gli esiti attesi (PASS/FAIL)
 system_generator.py  # Generatore di sistemi di disequazioni casuali per i benchmark

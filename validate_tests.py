@@ -1,7 +1,19 @@
 #!/usr/bin/env python3
 """
-Test validation script for Domain Redundancy Kernel
-Valida i risultati dei test cases contro i valori attesi.
+Validazione automatica della suite di test.
+
+Esegue il binario sui casi in test/ e confronta le disequazioni marcate come
+ridondanti con gli esiti attesi, noti a priori: i casi sono abbastanza piccoli
+da poter calcolare la ridondanza "vera" applicando la definizione, cioe'
+enumerando i punti interi del dominio e verificando che l'insieme ammissibile
+non cambi rimuovendo la disequazione.
+
+Funziona con qualunque variante del programma (CUDA, warp shuffle, CPU
+sequenziale, OpenMP) perche' tutte producono lo stesso formato di output:
+
+    python validate_tests.py --binary ./redundancy_checker_omp
+
+Exit code: 0 se tutti i test passano, 1 altrimenti (utile in automazione).
 """
 
 import subprocess
@@ -14,13 +26,12 @@ class TestValidator:
     def __init__(self, binary_path="./redundancy_checker", test_dir="test"):
         self.binary = binary_path
         self.test_dir = Path(test_dir)
-        self.results = {}
 
     def run_test(self, test_file):
-        """Esegue il test e cattura l'output."""
+        """Esegue il binario su un singolo caso di test e ne cattura l'output."""
         test_path = self.test_dir / test_file
         if not test_path.exists():
-            print(f"❌ File non trovato: {test_path}")
+            print(f"❌ File not found: {test_path}")
             return None
 
         try:
@@ -30,27 +41,29 @@ class TestValidator:
                 text=True,
                 timeout=10
             )
+            # Uniamo stdout e stderr: gli errori del binario vanno comunque mostrati
             return result.stdout + result.stderr
         except subprocess.TimeoutExpired:
-            print(f"❌ Timeout su {test_file}")
+            print(f"❌ Timeout on {test_file}")
             return None
         except FileNotFoundError:
-            print(f"❌ Binario non trovato: {self.binary}")
+            print(f"❌ Binary not found: {self.binary}")
             return None
 
     def parse_redundancy(self, output):
-        """Estrae i vincoli marcati come ridondanti dalla riga
+        """Estrae gli indici delle disequazioni ridondanti dalla riga
         'Redundant inequalities indices: ...' stampata dal programma."""
         match = re.search(r'Redundant inequalities indices:\s*(.+)', output)
         if not match:
             return []
         line = match.group(1).strip()
+        # Il programma stampa "None" quando non trova nessuna ridondanza
         if line.lower().startswith("none"):
             return []
         return [int(x) for x in re.findall(r'\d+', line)]
 
     def parse_total_redundant(self, output):
-        """Estrae il count totale di vincoli ridondanti."""
+        """Estrae il conteggio dei ridondanti e il totale delle disequazioni."""
         pattern = r'Total redundant inequalities:\s*(\d+)\s*/\s*(\d+)'
         match = re.search(pattern, output)
         if match:
@@ -58,7 +71,11 @@ class TestValidator:
         return None, None
 
     def validate_test(self, test_name, test_file, expected_redundant, expected_total):
-        """Valida un singolo test."""
+        """Confronta l'esito di un singolo test con i valori attesi.
+
+        Verifica tre cose separatamente, cosi' un eventuale disallineamento
+        dice subito di che natura e': gli indici esatti, il loro numero e il
+        totale delle disequazioni lette dal file."""
         print(f"\n{'='*60}")
         print(f"Test: {test_name}")
         print(f"File: {test_file}")
@@ -70,52 +87,59 @@ class TestValidator:
 
         print(output)
 
-        # Estrai risultati
+        # Estrazione dei risultati osservati
         redundant = self.parse_redundancy(output)
         total_red, total = self.parse_total_redundant(output)
 
-        print(f"\n📊 Risultati Osservati:")
-        print(f"  - Vincoli ridondanti: {redundant}")
+        print(f"\n📊 Observed results:")
+        print(f"  - Redundant inequalities: {redundant}")
         print(f"  - Total: {total_red} / {total}")
 
-        print(f"\n📋 Valori Attesi:")
-        print(f"  - Vincoli ridondanti: {expected_redundant}")
+        print(f"\n📋 Expected results:")
+        print(f"  - Redundant inequalities: {expected_redundant}")
         print(f"  - Total: {len(expected_redundant)} / {expected_total}")
 
         # Validazione
         success = True
         if redundant != expected_redundant:
-            print(f"\n❌ MISMATCH negli indici ridondanti!")
-            print(f"   Atteso: {expected_redundant}")
-            print(f"   Osservato: {redundant}")
+            print(f"\n❌ MISMATCH in redundant indices!")
+            print(f"   Expected: {expected_redundant}")
+            print(f"   Observed: {redundant}")
             success = False
 
         if total_red != len(expected_redundant):
-            print(f"\n❌ MISMATCH nel count di ridondanti!")
-            print(f"   Atteso: {len(expected_redundant)}")
-            print(f"   Osservato: {total_red}")
+            print(f"\n❌ MISMATCH in redundant count!")
+            print(f"   Expected: {len(expected_redundant)}")
+            print(f"   Observed: {total_red}")
             success = False
 
         if total != expected_total:
-            print(f"\n❌ MISMATCH nel totale di vincoli!")
-            print(f"   Atteso: {expected_total}")
-            print(f"   Osservato: {total}")
+            print(f"\n❌ MISMATCH in total number of inequalities!")
+            print(f"   Expected: {expected_total}")
+            print(f"   Observed: {total}")
             success = False
 
         if success:
-            print(f"\n✅ TEST PASSATO!")
+            print(f"\n✅ TEST PASSED!")
         else:
-            print(f"\n❌ TEST FALLITO!")
+            print(f"\n❌ TEST FAILED!")
 
         return success
 
     def run_all_tests(self):
-        """Esegue tutti i test case."""
+        """Esegue tutti i casi di test e stampa il riepilogo finale.
+
+        Gli esiti attesi sono codificati qui sotto: per ciascun file, la lista
+        degli indici che devono risultare ridondanti e il numero totale di
+        disequazioni contenute nel file."""
         tests = [
             ("Test 1: Domain Redundant", "domain_redundant.txt", [1], 2),
             ("Test 2: One Redundant (Pairwise)", "one_redundant.txt", [0, 2], 3),
             ("Test 3: Not Redundant", "not_redundant.txt", [], 4),
             ("Test 4: Hidden Redundancy", "hidden_redundancy.txt", [0], 2),
+            # Due disequazioni identiche: il test scatta in entrambe le direzioni,
+            # quindi esercita il tie-break che conserva sempre l'indice minore
+            ("Test 5: Mutual Implication (tie-break)", "mutual_implication.txt", [1], 2),
         ]
 
         results = []
@@ -123,43 +147,43 @@ class TestValidator:
             passed = self.validate_test(test_name, test_file, expected_redundant, expected_total)
             results.append((test_name, passed))
 
-        # Riassunto finale
+        # Riepilogo finale
         print(f"\n\n{'='*60}")
-        print(f"RIASSUNTO FINALE")
+        print(f"FINAL SUMMARY")
         print(f"{'='*60}")
-        
+
         passed_count = sum(1 for _, p in results if p)
         total_count = len(results)
-        
+
         for test_name, passed in results:
             status = "✅ PASS" if passed else "❌ FAIL"
             print(f"{status}  {test_name}")
 
-        print(f"\nPunteggio: {passed_count}/{total_count}")
-        
+        print(f"\nScore: {passed_count}/{total_count}")
+
         if passed_count == total_count:
-            print("🎉 TUTTI I TEST PASSATI!")
+            print("🎉 ALL TESTS PASSED!")
             return 0
         else:
-            print(f"⚠️  {total_count - passed_count} test falliti")
+            print(f"⚠️  {total_count - passed_count} test(s) failed")
             return 1
 
 
 def main():
     import argparse
-    
+
     parser = argparse.ArgumentParser(
-        description="Validazione test suite per Domain Redundancy Kernel"
+        description="Validate the test suite against the expected results"
     )
     parser.add_argument(
         "--binary",
         default="./redundancy_checker",
-        help="Path al binario (default: ./redundancy_checker)"
+        help="Path to the executable (default: ./redundancy_checker)"
     )
     parser.add_argument(
         "--test-dir",
         default="test",
-        help="Directory con i test files (default: test)"
+        help="Directory containing the test files (default: test)"
     )
 
     args = parser.parse_args()

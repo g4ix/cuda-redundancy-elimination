@@ -11,6 +11,7 @@ redundancy_checker_cpu.exe
 redundancy_checker_omp
 redundancy_checker_omp.exe
 build
+consegna
 *.obj
 *.DS_Store
 _archive

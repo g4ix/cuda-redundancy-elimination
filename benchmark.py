@@ -15,8 +15,8 @@ Due modalita':
 
 Metrica dei grafici (--metric):
   auto   : usa il tempo kernel se presente, altrimenti il tempo totale (default)
-  kernel : forza il tempo dei soli kernel (consigliato per la suite GRANDE, compute-bound)
-  total  : forza il tempo end-to-end (consigliato per la suite PICCOLA, overhead-bound)
+  kernel : forza il tempo dei soli kernel (copre la suite GRANDE, compute-bound)
+  total  : forza il tempo end-to-end (copre la suite PICCOLA, overhead-bound)
 
 Esempi:
   Suite GRANDE:  python benchmark.py --plots --results-dir results/results_large --plots-dir plots/plots_large --metric kernel
@@ -41,7 +41,7 @@ def find_binary():
             return c
     return "redundancy_checker.exe" if platform.system() == "Windows" else "./redundancy_checker"
 
-
+#traduttore da testo a dizionario di numeri (parsing dell'output del programma)
 def parse_output(output):
     m_nm = re.search(r"Number of inequalities: (\d+).*?Number of variables: (\d+)", output, re.DOTALL)
     m_time = re.search(r"Total elapsed time \((?:GPU|CPU) computation\): ([\d.]+) ms", output)
@@ -65,13 +65,13 @@ def parse_output(output):
 
 def run_benchmarks(machine, binary, benchmark_dir, results_dir, repeats, threads=None):
     if not os.path.exists(binary):
-        raise SystemExit("Binario '%s' non trovato: compila prima con 'make'." % binary)
+        raise SystemExit("Binary '%s' not found: build it first with 'make'." % binary)
     if not os.path.isdir(benchmark_dir):
-        raise SystemExit("Cartella '%s' non trovata." % benchmark_dir)
+        raise SystemExit("Directory '%s' not found." % benchmark_dir)
     files = sorted(f for f in os.listdir(benchmark_dir)
                    if f.startswith("system_") and f.endswith(".txt"))
     if not files:
-        raise SystemExit("Nessun file system_*.txt in '%s'." % benchmark_dir)
+        raise SystemExit("No system_*.txt files found in '%s'." % benchmark_dir)
 
     # Per la variante OpenMP: fissa il numero di thread nell'ambiente del processo
     # figlio, cosi' il comando e' identico su Windows e Linux.
@@ -86,7 +86,7 @@ def run_benchmarks(machine, binary, benchmark_dir, results_dir, repeats, threads
             res = subprocess.run([binary, path], capture_output=True, text=True, env=env)
             p = parse_output(res.stdout)
             if p is None:
-                print("  [WARN] parsing fallito per", f)
+                print("  [WARN] failed to parse the output of", f)
                 break
             parsed = p
             ttimes.append(p["Time_ms"])
@@ -111,7 +111,7 @@ def run_benchmarks(machine, binary, benchmark_dir, results_dir, repeats, threads
         w.writeheader()
         for row in rows:
             w.writerow({k: row[k] for k in cols})
-    print("\nSalvato:", out_csv, "(%d righe)" % len(rows))
+    print("\nSaved:", out_csv, "(%d rows)" % len(rows))
 
 
 def _choose_metric(df, metric_choice):
@@ -142,7 +142,10 @@ def _write_latex_table(pivot, path, metric):
             vals = " & ".join(("%.3f" % row[c]) if pd.notna(row[c]) else "-" for c in machines)
             fh.write("%s & %s & %s \\\\\n" % (m, n, vals))
         fh.write("\\hline\n\\end{tabular}\n")
-        label = {"Kernel_ms": "tempo kernel", "Time_ms": "tempo totale"}.get(metric, metric)
+        # Etichetta italiana: finisce nella caption della tabella, dentro la relazione
+        label = {"Kernel_ms": "tempo kernel",
+                 "Time_ms": "tempo totale",
+                 "Domain_ms": "tempo kernel dominio"}.get(metric, metric)
         fh.write("\\caption{Tempi di esecuzione (ms, %s) per configurazione hardware.}\n" % label)
         fh.write("\\label{tab:tempi}\n\\end{table}\n")
 
@@ -157,15 +160,15 @@ def make_plots(results_dir, plots_dir, metric_choice="auto"):
 
     csv_files = sorted(glob.glob(os.path.join(results_dir, "benchmark_*.csv")))
     if not csv_files:
-        raise SystemExit("Nessun benchmark_*.csv in %s/. Lancia prima --machine." % results_dir)
-    print("CSV trovati:", csv_files)
+        raise SystemExit("No benchmark_*.csv found in %s/. Run --machine first." % results_dir)
+    print("CSV files found:", csv_files)
 
     df = pd.concat([pd.read_csv(c) for c in csv_files], ignore_index=True)
     df["Memory_MB"] = df["Memory_Bytes"] / (1024 * 1024)
     df = df.sort_values(["Machine", "M", "N"]).reset_index(drop=True)
 
     metric, ylabel = _choose_metric(df, metric_choice)
-    print("Metrica usata per i grafici:", metric)
+    print("Metric used for the plots:", metric)
 
     # Grafico 1: tempi per macchina (log-log: pendenza ~2 mostra l'O(N^2))
     g = sns.relplot(data=df, x="N", y=metric, hue="Machine", col="M", col_wrap=2,
@@ -217,33 +220,33 @@ def make_plots(results_dir, plots_dir, metric_choice="auto"):
     pivot = df.pivot_table(index=["M", "N"], columns="Machine", values=metric).round(3)
     pivot.to_csv(os.path.join(results_dir, "summary_times_ms.csv"))
     _write_latex_table(pivot, os.path.join(results_dir, "tabella_tempi.tex"), metric)
-    print("Grafici in %s/ ; tabella in %s/tabella_tempi.tex (metrica: %s)"
+    print("Plots in %s/ ; table in %s/tabella_tempi.tex (metric: %s)"
           % (plots_dir, results_dir, metric))
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Benchmark redundancy_checker e confronto tra macchine.")
-    ap.add_argument("--machine", help="Nome macchina corrente (es. rtx2060). Avvia la raccolta dati.")
-    ap.add_argument("--plots", action="store_true", help="Genera i grafici dai CSV in --results-dir.")
+    ap = argparse.ArgumentParser(description="Benchmark redundancy_checker and compare machines.")
+    ap.add_argument("--machine", help="Label of the current machine (e.g. rtx2060). Starts data collection.")
+    ap.add_argument("--plots", action="store_true", help="Generate the plots from the CSV files in --results-dir.")
     ap.add_argument("--metric", choices=["auto", "kernel", "total", "domain"], default="auto",
-                    help="Metrica dei grafici: kernel (suite grande), total (suite piccola), domain (ablation shfl), auto (default).")
-    ap.add_argument("--binary", default=None, help="Path al binario (default: auto).")
-    ap.add_argument("--benchmark-dir", default="benchmark/benchmark_small", help="Cartella con i system_*.txt.")
-    ap.add_argument("--results-dir", default="results/results_small", help="Cartella dei CSV dei risultati.")
-    ap.add_argument("--plots-dir", default="plots/plots_small", help="Cartella di output dei grafici.")
-    ap.add_argument("--repeats", type=int, default=5, help="Ripetizioni per file (mediana). Default 5.")
+                    help="Plot metric: kernel (large suite), total (small suite), domain (shuffle ablation), auto (default).")
+    ap.add_argument("--binary", default=None, help="Path to the executable (default: auto-detect).")
+    ap.add_argument("--benchmark-dir", default="benchmark/benchmark_small", help="Directory containing the system_*.txt files.")
+    ap.add_argument("--results-dir", default="results/results_small", help="Directory for the result CSV files.")
+    ap.add_argument("--plots-dir", default="plots/plots_small", help="Output directory for the plots.")
+    ap.add_argument("--repeats", type=int, default=5, help="Repetitions per file (median is kept). Default 5.")
     ap.add_argument("--threads", type=int, default=None,
-                    help="Numero di thread OpenMP (imposta OMP_NUM_THREADS per il binario). Solo per ./redundancy_checker_omp.")
+                    help="Number of OpenMP threads (sets OMP_NUM_THREADS for the executable). Only for ./redundancy_checker_omp.")
     args = ap.parse_args()
 
     if args.plots:
         make_plots(args.results_dir, args.plots_dir, args.metric)
     elif args.machine:
         binary = args.binary or find_binary()
-        print("Macchina: %s | Binario: %s | Input: %s" % (args.machine, binary, args.benchmark_dir))
+        print("Machine: %s | Binary: %s | Input: %s" % (args.machine, binary, args.benchmark_dir))
         run_benchmarks(args.machine, binary, args.benchmark_dir, args.results_dir, args.repeats, args.threads)
     else:
-        ap.error("specifica --machine <nome> per i dati, oppure --plots per i grafici.")
+        ap.error("specify --machine <label> to collect data, or --plots to generate the plots.")
 
 
 if __name__ == "__main__":

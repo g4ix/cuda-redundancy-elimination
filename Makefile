@@ -93,5 +93,5 @@ $(OUTPUT_DIR)/%_out.txt: $(TEST_DIR)/%.txt $(TARGET) | $(OUTPUT_DIR)
 # Clean up generated files
 clean:
 	@echo "Cleaning up..."
-	rm -f $(OBJS) $(TARGET) $(TARGET_SHFL) $(TARGET_CPU) $(TARGET_OMP) src/cuda_solver_shfl.o
+	rm -f $(OBJS) $(TARGET) $(TARGET_SHFL) $(TARGET_CPU) $(TARGET_OMP) src/cuda_solver_shfl.o redundancy_checker_omp.exe
 	rm -rf $(OUTPUT_DIR)
