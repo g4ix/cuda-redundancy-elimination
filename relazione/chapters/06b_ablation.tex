@@ -61,8 +61,10 @@ inizializzazione del contesto CUDA esclusa dalla misura.
 
 \subsection{Risultati}
 Il primo esito riguarda la correttezza: su tutte e quattro le macchine la versione con
-warp shuffle marca esattamente le stesse disequazioni ridondanti della versione in
-shared memory. La variante è quindi corretta e non altera il risultato dell'algoritmo,
+warp shuffle marca lo stesso numero di disequazioni ridondanti della versione in
+shared memory, e il confronto indice per indice condotto con
+\texttt{compare\_cpu\_gpu.py} conferma che si tratta esattamente delle medesime
+disequazioni. La variante è quindi corretta e non altera il risultato dell'algoritmo,
 come atteso dal fatto che le due implementazioni calcolano la medesima riduzione.
 
 La Tabella~\ref{tab:ablation} riporta il tempo mediano del solo kernel di dominio per
@@ -119,7 +121,8 @@ bottiglia dell'algoritmo: ottimizzarne la riduzione non sposta il tempo compless
 condizioni in cui una tecnica ``da manuale'' come il warp shuffle produce un beneficio
 misurabile: servirebbe un regime in cui la riduzione domini il costo del kernel, cioè
 un numero di variabili $M$ molto maggiore (riduzioni su molti più elementi per warp)
-e/o una misura del kernel isolato in regime compute-bound. La tecnica resta comunque
+e/o una misura del kernel isolato in regime compute-bound. Entrambe le condizioni sono
+messe alla prova nelle due sottosezioni seguenti. La tecnica resta comunque
 corretta e correttamente implementata: la sua neutralità su questo carico è una
 proprietà del workload, non dell'implementazione.
 
@@ -224,8 +227,11 @@ identiche per le due versioni GPU e per la baseline CPU.}
 \end{table}
 
 Anche in questo caso il primo esito riguarda la correttezza: per ogni $M$ le due versioni
-GPU marcano lo stesso numero di disequazioni ridondanti della baseline sequenziale, anche
-nelle configurazioni che usano più tile.
+GPU marcano esattamente le stesse disequazioni ridondanti della baseline sequenziale ---
+verifica condotta sugli indici, non sui soli conteggi --- comprese le configurazioni con
+$M = 17$, $33$ e $64$, che sono le uniche dell'intero lavoro a eseguire le tile multiple
+del kernel pairwise, il passo \texttt{k += 32} del kernel di dominio e la seconda tile
+della trasposizione.
 
 \paragraph{Tempo dei kernel.} Il tempo complessivo cresce linearmente con $M$, ma a partire
 da una quota fissa. Finché il kernel pairwise usa una sola tile ($M \le 16$) i punti
