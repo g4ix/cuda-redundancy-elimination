@@ -184,3 +184,82 @@ complessive. La conclusione resta perciò invariata: il collo di bottiglia è il
 pairwise, non il kernel che verifica la ridondanza di dominio. L'esperimento a scala maggiore permette di affermare,
 con una misura solida, che la tecnica non è soltanto corretta ma anche leggermente più
 efficiente sul kernel che ottimizza.
+
+\subsection{Numero di variabili elevato}
+\label{sec:ablation_vars}
+Tutte le suite considerate finora hanno al più $M = 5$ variabili. Per verificare
+l'ipotesi formulata sopra---che il warp shuffle diventi rilevante con molte più
+variabili---e, più in generale, per misurare come il tempo dipende da $M$, abbiamo
+generato una suite aggiuntiva (\texttt{benchmark/benchmark\_vars}) con $N = 4096$
+disequazioni, già nel regime compute-bound, e $M \in \{2, 4, 8, 16, 17, 32, 33, 64\}$.
+I valori $17$ e $33$ superano di un'unità le soglie oltre le quali il kernel pairwise
+aggiunge una tile di variabili (una ogni $16$) e, per $M > 32$, il kernel di dominio
+assegna più di una variabile a ciascun thread del warp e la trasposizione usa più di una
+tile: sono parti del codice che le suite precedenti non eseguono mai. Le due versioni
+sono state misurate sulla RTX 2060 con la stessa metodologia; i risultati sono riportati
+in Tabella~\ref{tab:ablation_vars}.
+
+\begin{table}[htbp]
+\centering
+\renewcommand{\arraystretch}{1.2}
+\begin{tabular}{c c c c c c}
+\hline
+$M$ & \textbf{Tile} & \textbf{Kernel (ms)} & \textbf{Dom. shared (ms)} & \textbf{Dom. shuffle (ms)} & \textbf{Ridondanti} \\ \hline
+$2$  & $1$ & $0{,}666$ & $0{,}019$ & $0{,}016$ & $3896$ \\
+$4$  & $1$ & $0{,}942$ & $0{,}019$ & $0{,}017$ & $4087$ \\
+$8$  & $1$ & $1{,}430$ & $0{,}020$ & $0{,}017$ & $3351$ \\
+$16$ & $1$ & $2{,}454$ & $0{,}023$ & $0{,}017$ & $1199$ \\
+$17$ & $2$ & $2{,}799$ & $0{,}023$ & $0{,}016$ & $2998$ \\
+$32$ & $2$ & $4{,}759$ & $0{,}022$ & $0{,}019$ & $518$  \\
+$33$ & $3$ & $5{,}093$ & $0{,}027$ & $0{,}025$ & $491$  \\
+$64$ & $4$ & $9{,}368$ & $0{,}027$ & $0{,}024$ & $33$   \\ \hline
+\end{tabular}
+\caption{Suite con $N = 4096$ e numero di variabili $M$ crescente (RTX 2060, mediana su
+$5$ ripetizioni). \textbf{Tile}: tile di variabili usate dal kernel pairwise;
+\textbf{Kernel}: tempo dei tre kernel nella versione in shared memory (quella con warp
+shuffle differisce di al più $0{,}006$~ms); \textbf{Dom.}: tempo del solo kernel di
+dominio per le due tecniche; \textbf{Ridondanti}: disequazioni marcate su $4096$,
+identiche per le due versioni GPU e per la baseline CPU.}
+\label{tab:ablation_vars}
+\end{table}
+
+Anche in questo caso il primo esito riguarda la correttezza: per ogni $M$ le due versioni
+GPU marcano lo stesso numero di disequazioni ridondanti della baseline sequenziale, anche
+nelle configurazioni che usano più tile.
+
+\paragraph{Tempo dei kernel.} Il tempo complessivo cresce linearmente con $M$, ma a partire
+da una quota fissa. Finché il kernel pairwise usa una sola tile ($M \le 16$) i punti
+seguono con buona approssimazione
+$$t \approx 0{,}42~\text{ms} + 0{,}13~\text{ms} \cdot M,$$
+per cui a $M = 2$ circa il $63\%$ del tempo non dipende dal numero di variabili: è il
+lavoro svolto per ogni coppia indipendentemente da $M$, come le barriere di
+sincronizzazione e il confronto finale. Questo spiega perché sulla RTX 2060, nella suite
+grande, il passaggio da $M = 2$ a $M = 3$ costi meno del $20\%$ in più: il modello prevede
+$0{,}80$~ms a $M = 3$, contro gli $0{,}798$~ms misurati a $N = 4096$. Al crescere di $M$
+la quota fissa diventa marginale e il tempo tende a essere proporzionale al numero di
+variabili: da $M = 32$ a $M = 64$ raddoppia, e complessivamente $32$ volte più variabili
+costano circa $14$ volte più tempo.
+
+\paragraph{Costo delle tile.} Nei punti $M = 17$ e $M = 33$ il tempo cresce di circa
+$0{,}34$~ms rispetto al valore precedente, contro gli $0{,}13$~ms di una variabile
+qualunque. La differenza, circa $0{,}2$~ms, è il costo della tile aggiuntiva, che
+introduce nuovi caricamenti in shared memory e due barriere di sincronizzazione in più
+per blocco; aggiungendo questo termine il modello riproduce tutti i punti della tabella
+entro il $2{,}5\%$. Il costo è visibile ma contenuto: circa il $7\%$ del tempo a $M = 17$
+e il $4\%$ a $M = 33$.
+
+\paragraph{Kernel di dominio.} Anche con $M = 64$ il kernel di dominio resta fra
+$0{,}016$ e $0{,}027$~ms, circa lo $0{,}3\%$ del tempo complessivo. La versione con warp
+shuffle è più rapida in tutte e otto le configurazioni, ma di soli $2$--$7$ microsecondi,
+e il vantaggio non cresce con $M$. Il motivo è strutturale: la riduzione su un warp da
+$32$ thread richiede sempre $\log_2 32 = 5$ passi, qualunque sia il numero di variabili,
+mentre ciò che cresce con $M$ è soltanto l'accumulo dei contributi prima della riduzione.
+Aumentare le variabili non rende quindi la riduzione dominante, e l'ipotesi formulata
+sopra non trova conferma: il vantaggio del warp shuffle resta piccolo e trascurabile
+sulle prestazioni complessive, governate dal kernel pairwise.
+
+Infine, il numero di disequazioni ridondanti tende a diminuire al crescere di $M$ (da
+$3896$ a $33$ su $4096$), pur con forti oscillazioni tra un file e l'altro: ogni
+variabile in più abbassa in media il minimo nel caso peggiore e rende meno efficace il
+criterio per intervalli, suggerendo che il metodo sia più utile su sistemi con poche
+variabili.

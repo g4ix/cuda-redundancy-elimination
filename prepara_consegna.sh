@@ -42,6 +42,7 @@ cp "$ROOT/README.md" "$DEST/"
 cp "$ROOT/validate_tests.py"    "$DEST/"
 cp "$ROOT/system_generator.py"  "$DEST/"
 cp "$ROOT/benchmark.py"         "$DEST/"
+cp "$ROOT/compare_cpu_gpu.py"   "$DEST/"
 cp "$ROOT/run_tests.sh"         "$DEST/"
 cp "$ROOT/run_tests.bat"        "$DEST/"
 

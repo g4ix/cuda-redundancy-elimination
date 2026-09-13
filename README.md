@@ -133,10 +133,11 @@ Il vincolo `[0]` (`x_0 >= 2`) è ridondante perché il vincolo `[1]` impone la c
 
 ## Benchmark
 
-I dataset sono divisi in due suite, ciascuna nella propria sottocartella di `benchmark/`:
+I dataset sono divisi in tre suite, ciascuna nella propria sottocartella di `benchmark/`:
 
 - **`benchmark/benchmark_small/`**: **M** ∈ {2, 3, 4, 5} variabili, **N** ∈ {16, 32, 64, 128, 256, 512} disuguaglianze (regime overhead-bound, usato per il tempo end-to-end)
 - **`benchmark/benchmark_large/`**: **M** ∈ {2, 3} variabili, **N** ∈ {1024, 2048, 4096, 8192, 16384} disuguaglianze (regime compute-bound, usato per il tempo dei soli kernel)
+- **`benchmark/benchmark_vars/`**: **M** ∈ {2, 4, 8, 16, 17, 32, 33, 64} variabili, **N** = 4096 disuguaglianze (dipendenza dal numero di variabili, usata nell'ablation study)
 
 ```bash
 ./redundancy_checker benchmark/benchmark_small/system_M04_N256.txt
@@ -215,6 +216,27 @@ python benchmark.py --plots --results-dir results/results_ablation \
 
 Con la suite piccola (R ∈ {2,3,4,5}) il tempo del kernel dominio è dominato dall'overhead di lancio e la differenza tra le due versioni risulta piccola: il valore dell'esperimento è mostrare la tecnica del warp shuffle e discutere *perché* qui incide poco (kernel non collo di bottiglia, R minimo). La correttezza va verificata a parte con `validate_tests.py --binary ./redundancy_checker_shfl`.
 
+Per la dipendenza dal numero di variabili si usa la suite `benchmark_vars` (N = 4096, M fino a 64), sempre con etichette distinte per le due versioni:
+
+```bash
+python system_generator.py -o benchmark/benchmark_vars --vars 2,4,8,16,17,32,33,64 --inequalities 4096 --seed 42
+python benchmark.py --machine rtx2060_shared --binary ./redundancy_checker \
+    --benchmark-dir benchmark/benchmark_vars --results-dir results/results_vars
+python benchmark.py --machine rtx2060_shfl   --binary ./redundancy_checker_shfl \
+    --benchmark-dir benchmark/benchmark_vars --results-dir results/results_vars
+```
+
+Anche con M = 64 il kernel dominio resta tra 16 e 27 µs e il warp shuffle guadagna solo pochi microsecondi: la riduzione su un warp richiede sempre 5 passi, qualunque sia M (Sezione 6 della relazione).
+
+### Confronto CPU/GPU sugli indici
+
+`compare_cpu_gpu.py` esegue la baseline CPU e le versioni GPU sugli stessi file e confronta, file per file, gli indici delle disequazioni ridondanti (i CSV dei benchmark salvano solo il loro numero). Di default usa `benchmark_small` e `benchmark_large`; altre cartelle o file si passano come argomenti:
+
+```bash
+make both && make cpu
+python compare_cpu_gpu.py --binary ./redundancy_checker --binary ./redundancy_checker_shfl
+```
+
 ---
 
 ## Struttura del progetto
@@ -228,9 +250,11 @@ run_tests.sh/.bat    # Esegue il binario su tutti i test/ e lancia validate_test
 validate_tests.py    # Confronta l'output del binario con gli esiti attesi (PASS/FAIL)
 system_generator.py  # Generatore di sistemi di disequazioni casuali per i benchmark
 benchmark.py         # Raccolta tempi su una macchina + grafici/tabella di confronto tra macchine
+compare_cpu_gpu.py   # Confronta gli indici ridondanti della baseline CPU con le versioni GPU
 benchmark/           # Dataset di input per i benchmark
   benchmark_small/     # Suite piccola (N fino a 512)
   benchmark_large/     # Suite grande / stress test (N fino a 16384)
+  benchmark_vars/      # N = 4096, M da 2 a 64 (dipendenza dal numero di variabili)
 results/             # CSV grezzi prodotti da benchmark.py (uno per macchina) + tabelle riassuntive
   results_small/
   results_large/

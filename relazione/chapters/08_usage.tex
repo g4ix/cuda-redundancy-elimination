@@ -96,6 +96,19 @@ python benchmark.py --plots --results-dir results/results_ablation \
     --plots-dir plots/plots_ablation --metric domain
 \end{verbatim}
 
+\paragraph{Suite con molte variabili}
+
+La suite \texttt{benchmark/benchmark\_vars} ($N = 4096$, $M$ da $2$ a $64$, Sezione~\ref{sec:ablation_vars}) si genera e si misura con gli stessi script, sempre con etichette distinte per le due versioni:
+
+\begin{verbatim}
+python system_generator.py -o benchmark/benchmark_vars \
+    --vars 2,4,8,16,17,32,33,64 --inequalities 4096 --seed 42
+python benchmark.py --machine <gpu>_shared --binary ./redundancy_checker \
+    --benchmark-dir benchmark/benchmark_vars --results-dir results/results_vars
+python benchmark.py --machine <gpu>_shfl --binary ./redundancy_checker_shfl \
+    --benchmark-dir benchmark/benchmark_vars --results-dir results/results_vars
+\end{verbatim}
+
 \paragraph{Pulizia}
 
 Infine, il comando \texttt{make clean} rimuove i file generati dalla compilazione (entrambi i binari) e gli output dei test.
