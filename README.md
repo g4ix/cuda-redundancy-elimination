@@ -122,12 +122,12 @@ l_R u_R
 3 2                  # 3 disuguaglianze, 2 variabili
 5 0 10               # 5*x_0 + 0*x_1 >= 10  ->  x_0 >= 2     (RIDONDANTE: implicata da [1])
 4 0 11               # 4*x_0 + 0*x_1 >= 11  ->  x_0 >= 2.75
-0 1 0                # 0*x_0 + 1*x_1 >= 0   ->  x_1 >= 0
+0 1 0                # 0*x_0 + 1*x_1 >= 0   ->  x_1 >= 0     (RIDONDANTE: garantita dal dominio)
 0 10                 # variabile x_0 nel dominio [0, 10]
 0 10                 # variabile x_1 nel dominio [0, 10]
 ```
 
-Il vincolo `[0]` (`x_0 >= 2`) è ridondante perché il vincolo `[1]` impone la condizione più forte `x_0 >= 2.75`, che lo implica automaticamente.
+Il vincolo `[0]` (`x_0 >= 2`) è ridondante perché il vincolo `[1]` impone la condizione più forte `x_0 >= 2.75`, che lo implica automaticamente. Anche il vincolo `[2]` (`x_1 >= 0`) è ridondante, ma per un altro motivo: è già garantito dal dominio `x_1 ∈ [0, 10]`, senza bisogno delle altre disuguaglianze. L'output riporta quindi `Redundant inequalities indices: 0, 2`.
 
 ---
 
@@ -223,7 +223,7 @@ Con la suite piccola (R ∈ {2,3,4,5}) il tempo del kernel dominio è dominato d
 src/
   cuda_solver.cu     # Kernel CUDA + main (trasposizione coalesced, shared memory, i tre kernel)
   utils.c/.h         # I/O da file e gestione memoria host (pinned memory)
-test/                # 5 casi piccoli con esito atteso noto, uno per ramo dell'algoritmo
+test/                # 6 casi piccoli con esito atteso noto
 run_tests.sh/.bat    # Esegue il binario su tutti i test/ e lancia validate_tests.py
 validate_tests.py    # Confronta l'output del binario con gli esiti attesi (PASS/FAIL)
 system_generator.py  # Generatore di sistemi di disequazioni casuali per i benchmark

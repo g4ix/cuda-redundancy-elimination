@@ -25,7 +25,7 @@ echo "============================================================"
 $BINARY $TEST_DIR/domain_redundant.txt | tee "$OUT_DIR/domain_redundant_out.txt"
 echo ""
 
-# Test 2: One Redundant
+# Test 2: Pairwise + Domain Redundant
 echo "Test 2: one_redundant.txt"
 echo "============================================================"
 $BINARY $TEST_DIR/one_redundant.txt | tee "$OUT_DIR/one_redundant_out.txt"
@@ -47,6 +47,12 @@ echo ""
 echo "Test 5: mutual_implication.txt"
 echo "============================================================"
 $BINARY $TEST_DIR/mutual_implication.txt | tee "$OUT_DIR/mutual_implication_out.txt"
+echo ""
+
+# Test 6: Nonzero Lower Bounds
+echo "Test 6: lower_bound_redundancy.txt"
+echo "============================================================"
+$BINARY $TEST_DIR/lower_bound_redundancy.txt | tee "$OUT_DIR/lower_bound_redundancy_out.txt"
 echo ""
 
 echo "============================================================"

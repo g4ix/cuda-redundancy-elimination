@@ -25,7 +25,7 @@ call %BINARY% %TEST_DIR%\domain_redundant.txt > test1_output.txt 2>&1
 type test1_output.txt
 echo.
 
-REM Test 2: One Redundant
+REM Test 2: Pairwise + Domain Redundant
 echo Test 2: one_redundant.txt
 echo ============================================================
 call %BINARY% %TEST_DIR%\one_redundant.txt > test2_output.txt 2>&1
@@ -51,6 +51,13 @@ echo Test 5: mutual_implication.txt
 echo ============================================================
 call %BINARY% %TEST_DIR%\mutual_implication.txt > test5_output.txt 2>&1
 type test5_output.txt
+echo.
+
+REM Test 6: Nonzero Lower Bounds
+echo Test 6: lower_bound_redundancy.txt
+echo ============================================================
+call %BINARY% %TEST_DIR%\lower_bound_redundancy.txt > test6_output.txt 2>&1
+type test6_output.txt
 echo.
 
 echo ============================================================

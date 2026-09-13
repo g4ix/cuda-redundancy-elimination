@@ -6,7 +6,10 @@ Esegue il binario sui casi in test/ e confronta le disequazioni marcate come
 ridondanti con gli esiti attesi, noti a priori: i casi sono abbastanza piccoli
 da poter calcolare la ridondanza "vera" applicando la definizione, cioe'
 enumerando i punti interi del dominio e verificando che l'insieme ammissibile
-non cambi rimuovendo la disequazione.
+non cambi rimuovendo insieme tutte le disequazioni marcate, e che dopo non se
+ne possa rimuovere nessun'altra. Il controllo non va fatto una disequazione
+alla volta: due disequazioni identiche sono eliminabili singolarmente, ma non
+entrambe.
 
 Funziona con qualunque variante del programma (CUDA, warp shuffle, CPU
 sequenziale, OpenMP) perche' tutte producono lo stesso formato di output:
@@ -134,12 +137,18 @@ class TestValidator:
         disequazioni contenute nel file."""
         tests = [
             ("Test 1: Domain Redundant", "domain_redundant.txt", [1], 2),
-            ("Test 2: One Redundant (Pairwise)", "one_redundant.txt", [0, 2], 3),
+            # D0 e' implicata da D1 (pairwise), D2 (x1 >= 0) e' garantita dal solo dominio
+            ("Test 2: Pairwise + Domain Redundant", "one_redundant.txt", [0, 2], 3),
             ("Test 3: Not Redundant", "not_redundant.txt", [], 4),
             ("Test 4: Hidden Redundancy", "hidden_redundancy.txt", [0], 2),
             # Due disequazioni identiche: il test scatta in entrambe le direzioni,
             # quindi esercita il tie-break che conserva sempre l'indice minore
             ("Test 5: Mutual Implication (tie-break)", "mutual_implication.txt", [1], 2),
+            # Lower bound non nulli: D1 (x0 >= 3) e' garantita dal dominio solo grazie
+            # a l0 = 3, D0 e' implicata da D2 solo grazie a l1 = 2 (negli altri casi i
+            # contributi con l_k non cambiano mai l'esito). D0 ha indice minore di D2
+            # ma l'implicazione non e' mutua: va marcata comunque
+            ("Test 6: Nonzero Lower Bounds", "lower_bound_redundancy.txt", [0, 1], 3),
         ]
 
         results = []
