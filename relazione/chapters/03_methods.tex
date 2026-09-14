@@ -70,7 +70,7 @@ singolo blocco e dal singolo thread nei due kernel di test.
 
 \subsection{Trasposizione della matrice dei coefficienti}
 
-La matrice dei coefficienti $A \in \mathbb{R}^{N \times R}$ viene inizialmente copiata sulla GPU in formato row-major. Prima del calcolo principale, essa viene trasposta con un kernel dedicato che segue lo schema classico di trasposizione coalescente, ottenendo una rappresentazione $A^T$ più favorevole agli accessi in memoria durante il kernel di confronto pairwise. Il motivo è l'organizzazione degli accessi: nel kernel pairwise, thread consecutivi elaborano disequazioni consecutive e leggono allo stesso passo il medesimo coefficiente $k$ di righe diverse di $A$. In formato row-major queste letture cadono su celle distanti (stride $R$), mentre in $A^T$ sono celle adiacenti: gli accessi simultanei di un warp si fondono così in un'unica transazione coalescente verso la memoria globale, invece di una transazione separata per thread.
+La matrice dei coefficienti $A \in \mathbb{Z}^{N \times R}$ viene inizialmente copiata sulla GPU in formato row-major. Prima del calcolo principale, essa viene trasposta con un kernel dedicato che segue lo schema classico di trasposizione coalescente, ottenendo una rappresentazione $A^T$ più favorevole agli accessi in memoria durante il kernel di confronto pairwise. Il motivo è l'organizzazione degli accessi: nel kernel pairwise, thread consecutivi elaborano disequazioni consecutive e leggono allo stesso passo il medesimo coefficiente $k$ di righe diverse di $A$. In formato row-major queste letture cadono su celle distanti (stride $R$), mentre in $A^T$ sono celle adiacenti: gli accessi simultanei di un warp si fondono così in un'unica transazione coalescente verso la memoria globale, invece di una transazione separata per thread.
 
 La trasposizione utilizza:
 \begin{itemize}
@@ -99,7 +99,7 @@ Il kernel pairwise assegna a ciascun thread una coppia $(i,j)$ di disequazioni. 
 
 \begin{itemize}
     \item calcola $\Delta = c_j - c_i$;
-    \item scorre tutte le variabili $k = 1,\dots,r$;
+    \item scorre tutte le variabili $k = 1,\dots,R$;
     \item valuta $d_k = a_{jk} - a_{ik}$;
     \item accumula il contributo a $M$ scegliendo il bound corretto:
           \begin{itemize}

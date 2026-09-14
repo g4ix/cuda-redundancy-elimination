@@ -25,7 +25,7 @@ della sola tecnica di riduzione.
 
 \subsection{La tecnica: riduzione a livello di warp}
 Nella riduzione in shared memory i thread del blocco scrivono i propri risultati
-parziali in un array condiviso e li combinano in $\log_2$ passi, sincronizzandosi con
+parziali in un array condiviso e li combinano in $\log_2 32 = 5$ passi, sincronizzandosi con
 \texttt{\_\_syncthreads()} ad ogni passo. La variante con warp shuffle sfrutta
 invece l'istruzione \texttt{\_\_shfl\_down\_sync}, che consente a un thread di leggere
 direttamente il registro di un altro thread dello stesso warp, senza passare
@@ -141,7 +141,7 @@ Tabella~\ref{tab:ablation_large} e in Figura~\ref{fig:ablation_large}.
 \renewcommand{\arraystretch}{1.2}
 \begin{tabular}{c c c c c}
 \hline
-$N$ & $M$ & \textbf{Shared (ms)} & \textbf{Shuffle (ms)} & \textbf{$\Delta$} \\ \hline
+$N$ & $M$ & \textbf{Shared (ms)} & \textbf{Shuffle (ms)} & \textbf{Riduzione} \\ \hline
 $1024$  & $2$ & $0{,}014$ & $0{,}009$ & $+36\%$ \\
 $2048$  & $2$ & $0{,}112$ & $0{,}015$ & $+87\%$ \\
 $4096$  & $2$ & $0{,}024$ & $0{,}018$ & $+25\%$ \\
@@ -154,8 +154,8 @@ $8192$  & $3$ & $0{,}038$ & $0{,}031$ & $+18\%$ \\
 $16384$ & $3$ & $0{,}058$ & $0{,}061$ & $-5\%$  \\ \hline
 \end{tabular}
 \caption{Tempo del solo kernel di Domain Redundancy (ms) sulla suite grande
-(GTX 1660 Super). $\Delta$ è la riduzione percentuale del warp shuffle rispetto alla
-shared memory (positivo = shuffle più rapido).}
+(GTX 1660 Super). L'ultima colonna riporta la riduzione percentuale del tempo ottenuta
+dal warp shuffle rispetto alla shared memory (positivo = shuffle più rapido).}
 \label{tab:ablation_large}
 \end{table}
 
@@ -240,8 +240,9 @@ svolge indipendentemente dal numero di variabili, come le barriere di sincronizz
 confronto finale, e che con poche variabili pesa in modo dominante. Al crescere di $M$
 quella componente diventa marginale e il tempo tende alla proporzionalità: da $M = 32$ a
 $M = 64$ raddoppia. Lo stesso effetto spiega perché, nella suite grande, il passaggio da
-$M = 2$ a $M = 3$ costi meno del $20\%$ in più, e non il $50\%$ che ci si attenderebbe da
-un costo interamente proporzionale al numero di variabili.
+$M = 2$ a $M = 3$ costi solo tra il $12$ e il $23\%$ in più a $N = 16384$, a seconda della
+scheda, e non il $50\%$ che ci si attenderebbe da un costo interamente proporzionale al
+numero di variabili.
 
 \paragraph{Costo delle tile.} Nei due punti in cui il kernel pairwise aggiunge una tile,
 cioè passando da $M = 16$ a $17$ e da $M = 32$ a $33$, una sola variabile in più costa
@@ -249,7 +250,7 @@ rispettivamente $0{,}345$ e $0{,}334$~ms. Altrove una variabile costa molto meno
 $M = 8$ e $M = 16$, per esempio, otto variabili aggiuntive costano in tutto $1{,}02$~ms,
 cioè circa $0{,}13$~ms ciascuna. La differenza, poco più di $0{,}2$~ms, è il costo della
 tile aggiuntiva, che introduce nuovi caricamenti in shared memory e due barriere di
-sincronizzazione in più per blocco. È un costo visibile ma contenuto: circa il $7\%$ del
+sincronizzazione in più per blocco. È un costo visibile ma contenuto: circa l'$8\%$ del
 tempo a $M = 17$ e il $4\%$ a $M = 33$.
 
 \paragraph{Kernel di dominio.} Anche con $M = 64$ il kernel di dominio resta fra
