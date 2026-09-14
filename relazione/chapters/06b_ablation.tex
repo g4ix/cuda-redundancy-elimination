@@ -15,7 +15,9 @@
 
 Il kernel di Domain Redundancy calcola, per ogni disequazione, la quantità
 $M_i = \sum_{k} \min_{x_k \in [l_k,u_k]} (a_{ik}\,x_k)$, cioè una riduzione
-dei contributi minimi delle singole variabili. La versione base implementa questa
+dei contributi minimi delle singole variabili (il simbolo $M_i$, con indice, indica
+la quantità di caso peggiore definita nella Sezione~2, mentre $M$ senza indice
+continua a indicare il numero di variabili come nella Sezione~4). La versione base implementa questa
 riduzione con la tecnica classica in shared memory a indirizzamento
 sequenziale. In questa sezione confrontiamo tale implementazione con una variante
 basata sulle istruzioni di warp shuffle, isolando sperimentalmente l'effetto
@@ -131,7 +133,7 @@ ripetuto l'ablation sulla suite grande ($N$ da $1024$ a $16384$) su una scheda
 rappresentativa, la GTX 1660 Super. Al crescere di $N$ il kernel lancia molti più
 blocchi (uno per disequazione) e il tempo del solo kernel di dominio cresce quanto basta a
 staccarsi dal rumore del cronometro, pur restando la singola riduzione sempre su un
-numero di variabili $R$ piccolo. I risultati sono riportati in
+numero di variabili $M$ piccolo. I risultati sono riportati in
 Tabella~\ref{tab:ablation_large} e in Figura~\ref{fig:ablation_large}.
 
 \begin{table}[htbp]
@@ -220,8 +222,7 @@ $64$ & $4$ & $9{,}368$ & $0{,}027$ & $0{,}024$ & $33$   \\ \hline
 $5$ ripetizioni). \textbf{Tile}: tile di variabili usate dal kernel pairwise;
 \textbf{Kernel}: tempo dei tre kernel nella versione in shared memory (quella con warp
 shuffle differisce di al più $0{,}006$~ms); \textbf{Dom.}: tempo del solo kernel di
-dominio per le due tecniche; \textbf{Ridondanti}: disequazioni marcate su $4096$,
-identiche per le due versioni GPU e per la baseline CPU.}
+dominio per le due tecniche; \textbf{Ridondanti}: disequazioni marcate su $4096$.}
 \label{tab:ablation_vars}
 \end{table}
 
@@ -232,26 +233,24 @@ sono le uniche dell'intero lavoro a eseguire le tile multiple del kernel pairwis
 con $M > 32$ eseguono anche il passo \texttt{k += 32} del kernel di dominio e la seconda
 tile della trasposizione.
 
-\paragraph{Tempo dei kernel.} Il tempo complessivo cresce linearmente con $M$, ma a partire
-da una quota fissa. Finché il kernel pairwise usa una sola tile ($M \le 16$) i punti
-seguono con buona approssimazione
-$$t \approx 0{,}42~\text{ms} + 0{,}13~\text{ms} \cdot M,$$
-per cui a $M = 2$ circa il $63\%$ del tempo non dipende dal numero di variabili: è il
-lavoro svolto per ogni coppia indipendentemente da $M$, come le barriere di
-sincronizzazione e il confronto finale. Questo spiega perché sulla RTX 2060, nella suite
-grande, il passaggio da $M = 2$ a $M = 3$ costi meno del $20\%$ in più: il modello prevede
-$0{,}80$~ms a $M = 3$, contro gli $0{,}798$~ms misurati a $N = 4096$. Al crescere di $M$
-la quota fissa diventa marginale e il tempo tende a essere proporzionale al numero di
-variabili: da $M = 32$ a $M = 64$ raddoppia, e complessivamente $32$ volte più variabili
-costano circa $14$ volte più tempo.
+\paragraph{Tempo dei kernel.} Il tempo complessivo cresce con $M$, ma non in modo
+proporzionale: passando da $M = 2$ a $M = 64$ le variabili si moltiplicano per $32$ mentre
+il tempo cresce di sole $14$ volte. Esiste quindi una componente di lavoro che ogni coppia
+svolge indipendentemente dal numero di variabili, come le barriere di sincronizzazione e il
+confronto finale, e che con poche variabili pesa in modo dominante. Al crescere di $M$
+quella componente diventa marginale e il tempo tende alla proporzionalità: da $M = 32$ a
+$M = 64$ raddoppia. Lo stesso effetto spiega perché, nella suite grande, il passaggio da
+$M = 2$ a $M = 3$ costi meno del $20\%$ in più, e non il $50\%$ che ci si attenderebbe da
+un costo interamente proporzionale al numero di variabili.
 
-\paragraph{Costo delle tile.} Nei punti $M = 17$ e $M = 33$ il tempo cresce di circa
-$0{,}34$~ms rispetto al valore precedente, contro gli $0{,}13$~ms di una variabile
-qualunque. La differenza, circa $0{,}2$~ms, è il costo della tile aggiuntiva, che
-introduce nuovi caricamenti in shared memory e due barriere di sincronizzazione in più
-per blocco; aggiungendo questo termine il modello riproduce tutti i punti della tabella
-entro il $2{,}5\%$. Il costo è visibile ma contenuto: circa il $7\%$ del tempo a $M = 17$
-e il $4\%$ a $M = 33$.
+\paragraph{Costo delle tile.} Nei due punti in cui il kernel pairwise aggiunge una tile,
+cioè passando da $M = 16$ a $17$ e da $M = 32$ a $33$, una sola variabile in più costa
+rispettivamente $0{,}345$ e $0{,}334$~ms. Altrove una variabile costa molto meno: fra
+$M = 8$ e $M = 16$, per esempio, otto variabili aggiuntive costano in tutto $1{,}02$~ms,
+cioè circa $0{,}13$~ms ciascuna. La differenza, poco più di $0{,}2$~ms, è il costo della
+tile aggiuntiva, che introduce nuovi caricamenti in shared memory e due barriere di
+sincronizzazione in più per blocco. È un costo visibile ma contenuto: circa il $7\%$ del
+tempo a $M = 17$ e il $4\%$ a $M = 33$.
 
 \paragraph{Kernel di dominio.} Anche con $M = 64$ il kernel di dominio resta fra
 $0{,}016$ e $0{,}027$~ms, circa lo $0{,}3\%$ del tempo complessivo. La versione con warp
