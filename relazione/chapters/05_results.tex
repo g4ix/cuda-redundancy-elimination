@@ -323,9 +323,9 @@ trasposizione è omessa perché su CPU l'accesso row-major alla matrice è già 
 verificata sia sui casi di test sia su tutti i dataset dei benchmark. I CSV registrano il
 solo numero di disequazioni marcate, che coincide su tutte e quattro le configurazioni
 GPU; per un controllo più stringente lo script \texttt{compare\_cpu\_gpu.py} esegue la
-baseline e le versioni GPU sugli stessi file e ne confronta gli \emph{indici} uno per uno.
-Su tutte le suite --- comprese le istanze con $M$ fino a $64$, che attivano i percorsi di
-codice a più tile --- gli insiemi di disequazioni marcate coincidono esattamente.
+baseline e le versioni GPU sugli stessi file e ne confronta gli indici uno per uno.
+Su tutte le suite, comprese le istanze con $M$ fino a $64$ che attivano i percorsi di
+codice a più tile, gli insiemi di disequazioni marcate coincidono esattamente.
 
 La misura è metodologicamente omogenea a quella delle GPU: si cronometra il solo tempo
 di calcolo (l'equivalente del tempo dei soli kernel, quindi al netto dei trasferimenti
@@ -357,7 +357,7 @@ CPU cresce con la stessa pendenza quadratica $O(N^2)$ delle GPU, ma su una scala
 completamente diversa: la baseline impiega $3{,}5$--$4{,}3$ secondi dove le GPU restano
 tra gli $11$ e i $41$ millisecondi. Lo speedup della parallelizzazione va quindi da
 circa $105\times$ (GTX 1650 Max-Q) a circa $330\times$ (RTX 2060), e perfino la MX450
---- la scheda più modesta del confronto --- supera la baseline di oltre $110\times$.
+, la scheda più modesta del confronto, supera la baseline di oltre $110\times$.
 Lo speedup cresce con $N$ e si assesta su un asintoto una volta che la GPU è a pieno
 carico, coerentemente con la transizione al regime compute-bound già discussa.
 Includere nella misura anche la copia dei risultati device--host non cambierebbe il
@@ -398,9 +398,9 @@ quella che conta è sul ciclo esterno del test pairwise, dove si concentra il la
 $O(N^2)$: itera sulle disequazioni di riferimento, e le coppie $(i,j)$ sono
 indipendenti, i dati letti sono condivisi e immutabili, e le uniche scritture sono
 \texttt{IsRedundant[j] = true}. Si ripresenta quindi la stessa race condition benigna
-discussa per il kernel CUDA --- più thread possono scrivere sulla medesima cella, ma sempre
-lo stesso valore e senza mai rileggerla --- il che rende superflua ogni sincronizzazione e
-garantisce un risultato deterministico: l'output è identico a quello sequenziale per
+discussa per il kernel CUDA: più thread possono scrivere sulla medesima cella, ma sempre
+lo stesso valore e senza mai rileggerla. Questo rende superflua ogni sincronizzazione e
+garantisce un risultato deterministico, cioè un output identico a quello sequenziale per
 qualunque numero di thread, come verificato sull'intera suite.
 
 \begin{table}[htbp]
@@ -427,7 +427,7 @@ strong scaling quasi ideale finché i thread non superano i core fisici: con $2$
 thread l'efficienza resta fra $0{,}98$ e $0{,}93$. Il passaggio a $12$ thread produce ancora
 un miglioramento sensibile ($9{,}63\times$ complessivi), ma con efficienza in calo a $0{,}80$:
 il comportamento atteso oltre il numero di core fisici, dove entra in gioco il
-\emph{simultaneous multithreading}. Il processore espone due thread logici per ogni core
+simultaneous multithreading. Il processore espone due thread logici per ogni core
 fisico, ma i due condividono le stesse unità di esecuzione e si alternano su di esse,
 cosicché il secondo sfrutta i cicli in cui il primo è in stallo, tipicamente in attesa della
 memoria~\cite{hennessy}. Il guadagno è reale, perché quei cicli andrebbero altrimenti
@@ -466,7 +466,7 @@ lenta del confronto, la GTX 1650 Max-Q). Il divario complessivo di due ordini di
 non è dunque attribuibile al solo fatto di ``eseguire in parallelo'': la CPU multicore
 esaurisce il proprio margine con poche unità di calcolo, mentre l'architettura GPU offre
 migliaia di thread hardware e una banda di memoria molto superiore, che questo algoritmo
---- con lavoro uniforme, thread indipendenti e nessuna sincronizzazione globale --- è in
+, avendo lavoro uniforme, thread indipendenti e nessuna sincronizzazione globale, è in
 grado di sfruttare quasi integralmente.
 
 \subsection{Scalabilità ed efficienza}
@@ -477,8 +477,8 @@ completiamo l'analisi con la scalabilità dell'implementazione CUDA. I dati racc
 permettono di leggerla su due assi distinti. Il primo è la scalabilità rispetto alla dimensione del problema a hardware
 fissato: come mostrato sopra, il tempo cresce con pendenza $2$ in scala log-log, cioè
 l'implementazione parallela non altera la complessità $O(N^2)$ dell'algoritmo, ma ne riduce
-la costante moltiplicativa di due ordini di grandezza. Il secondo asse --- più interessante
-dal punto di vista del parallelismo --- è la scalabilità rispetto alle risorse di
+la costante moltiplicativa di due ordini di grandezza. Il secondo asse, più interessante
+dal punto di vista del parallelismo, è la scalabilità rispetto alle risorse di
 calcolo a problema fissato, che corrisponde alla nozione di strong scaling: le
 quattro GPU differiscono per numero di multiprocessori (SM) e frequenza, e possiamo
 verificare se lo speedup osservato corrisponde all'aumento di capacità di calcolo
@@ -510,7 +510,7 @@ che l'algoritmo sfrutta le unità di calcolo aggiuntive in modo proporzionale.
 
 I risultati (Tabella~\ref{tab:scalabilita}) mostrano un'efficienza compresa tra $0{,}86$ e
 $0{,}99$, con lo stesso quadro a $M = 3$ (fra $0{,}93$ e $1{,}03$). La scalabilità è quindi
-buona e, sulla RTX 2060 --- la scheda con il maggior numero di SM --- praticamente ideale:
+buona e, sulla RTX 2060 che ha il maggior numero di SM, praticamente ideale:
 un risultato atteso per un carico in cui i thread sono indipendenti, la memoria condivisa
 richiesta per blocco è minima e non esiste sincronizzazione tra blocchi, per cui
 all'aumentare degli SM il lavoro si distribuisce senza contese. Il deficit residuo delle due

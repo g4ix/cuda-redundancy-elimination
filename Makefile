@@ -1,14 +1,14 @@
-# Makefile for redundancy inequality checker CUDA program
+# Makefile del programma CUDA per l'eliminazione di disequazioni ridondanti
 
-# Compilers
+# Compilatori
 NVCC = nvcc
 CC   = gcc
 
-# Compiler flags
+# Flag di compilazione
 NVCC_FLAGS = -rdc=true -arch=sm_75 -Isrc
 C_FLAGS  = -std=c99 -Wall -O3 -I/usr/local/cuda/include
 
-# Target executable
+# Eseguibile principale
 TARGET = redundancy_checker
 
 # Variante con riduzione a warp shuffle (ablation study)
@@ -20,21 +20,21 @@ TARGET_CPU = redundancy_checker_cpu
 # Variante multithread OpenMP dello stesso baseline (strong scaling su CPU)
 TARGET_OMP = redundancy_checker_omp
 
-# Source files
+# Sorgenti
 C_SRCS = src/utils.c
 CU_SRCS = src/cuda_solver.cu
 
-# Object files
+# File oggetto
 OBJS = $(C_SRCS:.c=.o) $(CU_SRCS:.cu=.o)
 
-# Directories
+# Cartelle
 TEST_DIR = test
 OUTPUT_DIR = out
 
-# Test files
+# Casi di test
 TEST_FILES = $(wildcard $(TEST_DIR)/*.txt)
 
-# Output files
+# Output dei test
 OUTPUT_FILES = $(patsubst $(TEST_DIR)/%.txt,$(OUTPUT_DIR)/%_out.txt,$(TEST_FILES))
 
 .PHONY: all clean demo shfl both cpu omp
@@ -44,7 +44,7 @@ all: $(TARGET)
 # Costruisce entrambe le versioni (shared memory + warp shuffle)
 both: $(TARGET) $(TARGET_SHFL)
 
-# Link object files to create the executable
+# Collega i file oggetto per produrre l'eseguibile
 $(TARGET): $(OBJS)
 	$(NVCC) $(NVCC_FLAGS) -o $@ $^
 
@@ -71,26 +71,26 @@ omp: $(TARGET_OMP)
 $(TARGET_OMP): src/cpu_solver.c
 	$(CC) -std=c99 -Wall -O3 -fopenmp -o $@ $<
 
-# Compile source files to object files
+# Compila i sorgenti nei rispettivi file oggetto
 src/%.o: src/%.cu
 	$(NVCC) $(NVCC_FLAGS) -c $< -o $@
 
 src/%.o: src/%.c
 	$(CC) $(C_FLAGS) -c $< -o $@
 
-# Create output directory if it doesn't exist
+# Crea la cartella di output se non esiste
 $(OUTPUT_DIR):
 	mkdir -p $(OUTPUT_DIR)
 
-# Demo target to run the program on test cases
+# Target dimostrativo: esegue il programma sui casi di test
 demo: $(OUTPUT_FILES)
 
-# Run the executable on each input file
+# Esegue l'eseguibile su ciascun file di input
 $(OUTPUT_DIR)/%_out.txt: $(TEST_DIR)/%.txt $(TARGET) | $(OUTPUT_DIR)
 	@echo "Running test $< and saving output to $@"
 	-@./$(TARGET) $< > $@
 
-# Clean up generated files
+# Rimuove i file generati dalla compilazione
 clean:
 	@echo "Cleaning up..."
 	rm -f $(OBJS) $(TARGET) $(TARGET_SHFL) $(TARGET_CPU) $(TARGET_OMP) src/cuda_solver_shfl.o redundancy_checker_omp.exe

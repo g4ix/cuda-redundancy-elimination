@@ -110,7 +110,7 @@ C'è inoltre una ragione specifica per cui, proprio su questo carico, il vantagg
 teorico del warp shuffle non può manifestarsi. La riduzione del kernel di dominio è
 effettuata su $M \in \{2,3,4,5\}$ variabili: la stragrande maggioranza dei $32$ thread
 del warp parte con un contributo nullo e la ``riduzione'' combina di fatto pochissimi
-valori. Il risparmio del warp shuffle---evitare shared memory e barriere---è del tutto
+valori. Il risparmio del warp shuffle, cioè evitare shared memory e barriere, è del tutto
 trascurabile rispetto ai costi fissi di lancio quando gli elementi da ridurre sono così
 pochi.
 
@@ -131,7 +131,7 @@ Per portare la misura del kernel di dominio fuori dal regime overhead-bound abbi
 ripetuto l'ablation sulla suite grande ($N$ da $1024$ a $16384$) su una scheda
 rappresentativa, la GTX 1660 Super. Al crescere di $N$ il kernel lancia molti più
 blocchi (uno per disequazione) e il tempo del solo kernel di dominio cresce quanto basta a
-staccarsi dal rumore del cronometro---pur restando la singola riduzione sempre su un
+staccarsi dal rumore del cronometro, pur restando la singola riduzione sempre su un
 numero di variabili $R$ piccolo. I risultati sono riportati in
 Tabella~\ref{tab:ablation_large} e in Figura~\ref{fig:ablation_large}.
 
@@ -170,7 +170,7 @@ Con una misura affidabile il quadro si chiarisce: la variante con warp shuffle r
 più rapida in $8$ configurazioni su $10$, con una riduzione mediana del tempo del solo
 kernel di dominio intorno al $17\%$ (media $23\%$, con punte fino all'$87\%$ nel punto
 anomalo discusso sotto). Restano un paio di punti in cui le due tecniche si
-equivalgono---in particolare a $N = 16384$, il valore più grande---e permane qualche
+equivalgono, in particolare a $N = 16384$ che è il valore più grande, e permane qualche
 picco isolato riconducibile al rumore residuo (ad esempio lo $0{,}112$~ms a
 $N = 2048,\,M = 2$, chiaramente anomalo rispetto ai vicini). Il segnale, però, è ora
 coerente: a parità di correttezza, la riduzione a registri del warp shuffle è
@@ -191,8 +191,8 @@ efficiente sul kernel che ottimizza.
 \subsection{Numero di variabili elevato}
 \label{sec:ablation_vars}
 Tutte le suite considerate finora hanno al più $M = 5$ variabili. Per verificare
-l'ipotesi formulata sopra---che il warp shuffle diventi rilevante con molte più
-variabili---e, più in generale, per misurare come il tempo dipende da $M$, abbiamo
+l'ipotesi formulata sopra, cioè che il warp shuffle diventi rilevante con molte più
+variabili, e più in generale per misurare come il tempo dipende da $M$, abbiamo
 generato una suite aggiuntiva (\texttt{benchmark/benchmark\_vars}) con $N = 4096$
 disequazioni, già nel regime compute-bound, e $M \in \{2, 4, 8, 16, 17, 32, 33, 64\}$.
 I valori $17$ e $33$ superano di un'unità le soglie oltre le quali il kernel pairwise
@@ -227,8 +227,8 @@ identiche per le due versioni GPU e per la baseline CPU.}
 \end{table}
 
 Anche in questo caso il primo esito riguarda la correttezza: per ogni $M$ le due versioni
-GPU marcano esattamente le stesse disequazioni ridondanti della baseline sequenziale ---
-verifica condotta sugli indici, non sui soli conteggi --- comprese le configurazioni con
+GPU marcano esattamente le stesse disequazioni ridondanti della baseline sequenziale,
+con verifica condotta sugli indici e non sui soli conteggi, comprese le configurazioni con
 $M = 17$, $33$ e $64$, che sono le uniche dell'intero lavoro a eseguire le tile multiple
 del kernel pairwise, il passo \texttt{k += 32} del kernel di dominio e la seconda tile
 della trasposizione.
