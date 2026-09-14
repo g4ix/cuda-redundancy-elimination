@@ -29,7 +29,7 @@ singolo blocco e dal singolo thread nei due kernel di test.
 \end{algorithm}
 
 \begin{algorithm}[H]
-    \caption{\textsc{DomainRedundancy} --- lavoro del blocco associato alla disequazione $i$}
+    \caption{\textsc{DomainRedundancy}: lavoro del blocco associato alla disequazione $i$}
     \label{alg:domain}
     $t \leftarrow$ indice del thread nel blocco\;
     $s \leftarrow 0$ \tcp*{accumulatore privato, in registro}
@@ -45,7 +45,7 @@ singolo blocco e dal singolo thread nei due kernel di test.
 \end{algorithm}
 
 \begin{algorithm}[H]
-    \caption{\textsc{PairwiseTest} --- lavoro del thread associato alla coppia $(i,j)$}
+    \caption{\textsc{PairwiseTest}: lavoro del thread associato alla coppia $(i,j)$}
     \label{alg:pairwise}
     \lIf{$i \ge N$ \textbf{or} $j \ge N$ \textbf{or} $i = j$}{il thread non produce risultati}
     $\Delta \leftarrow C[j] - C[i]$\;

@@ -204,7 +204,7 @@ Per caratterizzare il comportamento dell'algoritmo, abbiamo organizzato i benchm
 \begin{itemize}
     \item \textbf{Test su piccola scala:} in una prima fase, abbiamo mantenuto il problema su dimensioni ridotte, fermandoci a un massimo di 512 disequazioni ($N$) e lavorando con un numero di variabili ($M$) compreso tra 2 e 5.
 
-    \item \textbf{Stress test:} una volta analizzato il comportamento di base, siamo passati a istanze molto più grandi, portando $N$ fino a $16384$ (con $M = 2$ e $3$) per far emergere i colli di bottiglia dell'hardware.
+    \item \textbf{Stress test:} una volta analizzato il comportamento di base, siamo passati a istanze molto più grandi, portando $N$ fino a $16384$ per far emergere i colli di bottiglia dell'hardware. Qui il numero di variabili è tenuto fisso a due soli valori, $M = 2$ e $3$: poiché il costo è $O(N^2 \cdot M)$, il fattore che determina il regime di esecuzione è $N$, mentre $M$ agisce da semplice moltiplicatore. Due valori bastano a verificare che le curve siano parallele, cioè che $M$ non alteri l'andamento asintotico ma solo la costante, ed evitano di moltiplicare le esecuzioni su quattro macchine senza aggiungere informazione. La dipendenza dal numero di variabili è studiata separatamente, a $N$ fissato, nella Sezione~\ref{sec:ablation_vars}.
 
     \item \textbf{Confronto con la baseline sequenziale:} per quantificare il guadagno effettivo della parallelizzazione, e non solo le differenze fra le schede.
 
