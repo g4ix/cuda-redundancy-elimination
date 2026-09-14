@@ -227,10 +227,10 @@ identiche per le due versioni GPU e per la baseline CPU.}
 
 Anche in questo caso il primo esito riguarda la correttezza: per ogni $M$ le due versioni
 GPU marcano esattamente le stesse disequazioni ridondanti della baseline sequenziale,
-con verifica condotta sugli indici e non sui soli conteggi, comprese le configurazioni con
-$M = 17$, $33$ e $64$, che sono le uniche dell'intero lavoro a eseguire le tile multiple
-del kernel pairwise, il passo \texttt{k += 32} del kernel di dominio e la seconda tile
-della trasposizione.
+con verifica condotta sugli indici e non sui soli conteggi. Le configurazioni con $M > 16$
+sono le uniche dell'intero lavoro a eseguire le tile multiple del kernel pairwise; quelle
+con $M > 32$ eseguono anche il passo \texttt{k += 32} del kernel di dominio e la seconda
+tile della trasposizione.
 
 \paragraph{Tempo dei kernel.} Il tempo complessivo cresce linearmente con $M$, ma a partire
 da una quota fissa. Finché il kernel pairwise usa una sola tile ($M \le 16$) i punti
