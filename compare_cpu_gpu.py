@@ -2,20 +2,7 @@
 """
 Confronto CPU/GPU sugli indici delle disequazioni ridondanti.
 
-I CSV dei benchmark salvano solo il numero di ridondanti: questo script esegue
-la baseline sequenziale e una o piu' varianti GPU sugli stessi file e
-confronta, file per file, gli indici marcati come ridondanti.
-
-Di default usa le suite benchmark_small e benchmark_large (R <= 5). Passando
-anche benchmark/benchmark_vars (R fino a 64) il confronto esegue pure le tile
-multiple del kernel pairwise (R > 16), il passo k += 32 del kernel di dominio
-e le tile multiple della trasposizione (R > 32).
-
-Coefficienti, termini noti e bound sono interi piccoli, quindi le somme in
-float sono esatte su entrambe le piattaforme: gli indici devono coincidere
-esattamente, senza tolleranze.
-
-Utilizzo (dopo make both e make cpu):
+Utilizzo:
 
     python compare_cpu_gpu.py --binary ./redundancy_checker --binary ./redundancy_checker_shfl
 
@@ -106,7 +93,7 @@ def main():
                 print(f"❌ {path} [{binary}]: {err}")
                 failures += 1
             elif got != ref:
-                # Mostriamo solo i primi indici discordanti: bastano per il debug
+                # Mostra solo i primi indici discordanti per il debug
                 only_ref = sorted(set(ref_indices) - set(got[0]))[:10]
                 only_bin = sorted(set(got[0]) - set(ref_indices))[:10]
                 print(f"❌ {path} [{binary}]: {len(got[0])}/{got[1]} vs reference {len(ref_indices)}/{total}"
