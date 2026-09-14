@@ -73,12 +73,15 @@ File principali:
 |---|---|
 | `src/cuda_solver.cu` | I 3 kernel + variante shuffle + `main` con la misurazione |
 | `src/utils.c/.h` | I/O da file, pinned memory, stampe |
-| `src/cpu_solver.c` | Baseline sequenziale (stesso algoritmo, C puro) |
+| `src/cpu_solver.c` | Riferimento su CPU: `make cpu` produce la versione sequenziale, `make omp` la stessa compilata con `-fopenmp` |
 | `benchmark.py` | Raccolta tempi (mediana di 5 run) + grafici/tabelle |
 | `system_generator.py` | Genera i dataset (riproducibili via `--seed`) |
-| `validate_tests.py` | PASS/FAIL contro esiti attesi noti |
+| `validate_tests.py` | PASS/FAIL contro gli esiti attesi dei 6 casi in `test/` |
+| `compare_cpu_gpu.py` | Confronta gli **indici** marcati da CPU e GPU, non i soli conteggi |
 
-Parallelizzazione: la Fase 3 domina (O(N²·R)) ed è "embarassingly parallel" — ogni coppia (i,j) è indipendente dalle altre → un thread per coppia. La Fase 2 usa un blocco per vincolo con riduzione. Unica comunicazione tra thread: la scrittura su `IsRedundant` (race benigna).
+Le suite di input sono tre: `benchmark_small` (N fino a 512), `benchmark_large` (N fino a 16384, M = 2 e 3) e `benchmark_vars` (N fisso a 4096, M da 2 a 64, per studiare la dipendenza dal numero di variabili).
+
+Parallelizzazione: la Fase 3 domina (O(N²·R)) ed è "embarassingly parallel", ogni coppia (i,j) è indipendente dalle altre, quindi un thread per coppia. La Fase 2 usa un blocco per disequazione con riduzione. Unica comunicazione tra thread: la scrittura su `IsRedundant` (race benigna).
 
 ---
 
@@ -185,9 +188,17 @@ Cosa sparisce rispetto alla versione shared:
 - l'array `__shared__` (e le sue letture/scritture),
 - tutte le `__syncthreads()` — dentro un warp l'esecuzione è già sincrona a livello hardware (lockstep, garantito dalla `_sync` con maschera).
 
-Requisiti: blocco = 1 warp esatto, maschera `0xffffffff` = "tutte le 32 lane partecipano". I thread con tx ≥ R hanno somma 0 e non disturbano.
+### La maschera, in dettaglio
 
-**Risultato dell'ablation (Sezione 6 della relazione):** sulla suite piccola nessuna differenza misurabile (regime overhead-bound, si riducono 2–5 valori). Sulla suite grande lo shuffle vince in 8 casi su 10 con mediana ~17%, ma il kernel dominio pesa lo 0,3% del totale → irrilevante sul tempo complessivo. Lezione: l'ottimizzazione giusta va messa dove sta il collo di bottiglia.
+È un campo di **32 bit, uno per lane**: il bit k vale 1 se il thread in posizione k partecipa allo scambio. `0xffffffff` sono trentadue uni, cioè tutte le lane.
+
+Serve perché **da Volta in poi i thread di un warp hanno program counter indipendenti** e non procedono più necessariamente in lockstep. Prima (fino a Pascal) le primitive si chiamavano `__shfl_down` senza suffisso e non dichiaravano nulla: se eri nel warp, c'eri. Le versioni `_sync` sincronizzano fra loro le lane nominate nella maschera prima di scambiare i registri, e pretendono che **tutte e sole** quelle lane eseguano l'istruzione: se ne nomini una che non arriva, il comportamento è indefinito.
+
+Da qui il passaggio da 16 a 32 thread: con blocchi da 16, `0xffffffff` dichiarerebbe 32 lane partecipanti a fronte di 16 presenti. Le alternative sarebbero state `0x0000ffff` oppure `__activemask()`, entrambe più fragili e meno confrontabili.
+
+Nel vostro kernel la condizione è rispettata: l'unico `return` anticipato dipende da `blockIdx.x`, quindi è uniforme su tutto il blocco (o escono tutti o nessuno); e i thread con tx ≥ R saltano il ciclo di accumulo ma **arrivano comunque** alla riduzione con `local_sum = 0`.
+
+**Risultato dell'ablation (Sezione 6 della relazione):** sulla suite piccola nessuna differenza misurabile (regime overhead-bound, si riducono 2–5 valori). Sulla suite grande lo shuffle vince in 8 casi su 10 con mediana ~17%, ma il kernel dominio pesa lo 0,3% del totale, quindi irrilevante sul tempo complessivo. Sulla suite `vars`, fino a M = 64, lo shuffle vince in tutti e 8 i casi ma solo di 2–7 microsecondi, **e il vantaggio non cresce con M**: la riduzione su un warp richiede sempre 5 passi qualunque sia M, mentre con M cresce solo l'accumulo che la precede. L'ipotesi che servissero più variabili è quindi stata testata e smentita.
 
 ---
 
@@ -287,11 +298,29 @@ Configurazioni di lancio (saperle a memoria):
 
 ---
 
-## 9. `cpu_solver.c` — il baseline
+## 9. `cpu_solver.c` — i due riferimenti su CPU
 
-Stesso algoritmo, C puro, un thread, `malloc` normale, niente trasposizione (in row-major l'accesso `A[i*R+k]` con k crescente è già sequenziale e cache-friendly). Cronometra con clock monotonico (`clock_gettime` / `QueryPerformanceCounter`) il solo calcolo — l'equivalente del "tempo kernel". Stesso formato di output → funziona con `benchmark.py` e `validate_tests.py` senza modifiche.
+Stesso algoritmo, C puro, `malloc` normale, niente trasposizione (in row-major l'accesso `A[i*R+k]` con k crescente è già sequenziale e cache-friendly). Cronometra con clock monotonico (`clock_gettime` / `QueryPerformanceCounter`) il solo calcolo, l'equivalente del "tempo kernel". Stesso formato di output, quindi funziona con `benchmark.py` e `validate_tests.py` senza modifiche.
 
-**Perché single-thread?** Lo speedup si definisce contro l'algoritmo *sequenziale*: la domanda è "quanto rende la parallelizzazione", non "GPU vs CPU multicore". Risultato: a N=16384 la CPU (Ryzen 5 3600) impiega 3,5–4,3 s contro 11–41 ms delle GPU → speedup 105×–331×. Una versione OpenMP guadagnerebbe al più ~6–10× (6 core): la GPU resterebbe avanti di 1–2 ordini di grandezza.
+**Un sorgente, due eseguibili.** `make cpu` compila la versione sequenziale, `make omp` la stessa con `-fopenmp`. Le due direttive `#pragma omp parallel for` sono racchiuse in blocchi `#ifdef _OPENMP`, quindi senza il flag il codice è identico a prima. Quella che conta è sul ciclo esterno della fase pairwise, dove sta il lavoro O(N²).
+
+**Perché la race resta benigna anche qui.** Le coppie sono indipendenti, i dati letti sono condivisi e immutabili, e le uniche scritture sono `IsRedundant[j] = true`: stesso valore, nessuna rilettura. Quindi niente `critical`, niente `atomic`, e output identico al sequenziale per qualunque numero di thread.
+
+**Perché il baseline è a un thread.** Lo speedup si definisce contro l'algoritmo *sequenziale*. A N=16384 la CPU impiega 3,5–4,3 s contro 11–41 ms delle GPU, cioè 105×–331×.
+
+**Cosa aggiunge OpenMP.** Separa il contributo del parallelismo da quello dell'architettura GPU. Strong scaling misurato sul Ryzen 5 3600 (6 core fisici, 12 logici), N=16384, M=2:
+
+| Thread | Tempo | Speedup | Efficienza |
+|---|---|---|---|
+| 1 | 3696 ms | 1,00× | 1,00 |
+| 2 | 1885 ms | 1,96× | 0,98 |
+| 3 | 1276 ms | 2,90× | 0,97 |
+| 6 | 661 ms | 5,59× | 0,93 |
+| 12 | 384 ms | 9,63× | 0,80 |
+
+Due letture da saper dare. La rottura a 12 thread cade **esattamente** dove si superano i core fisici: è il simultaneous multithreading, due thread logici per core che condividono le stesse unità di esecuzione. E il controllo sequenziale puro (3520 ms) contro OpenMP a 1 thread (3696 ms) misura il 5% di overhead del runtime, motivo per cui lo speedup si calcola rispetto a quest'ultimo.
+
+**Il confronto a tre**: 3520 ms sequenziale, 384 ms OpenMP a 12 thread, 10,9 ms su RTX 2060. La CPU recupera ~9×, la GPU aggiunge ~35× sopra la CPU satura.
 
 ---
 
@@ -305,9 +334,18 @@ Stesso algoritmo, C puro, un thread, `malloc` normale, niente trasposizione (in 
 | Warm-up | Elimina il cold start (contesto, frequenze, cache). |
 | Footprint di memoria analitico, non `cudaMemGetInfo` | Il dato runtime è dominato dai ~centinaia di MB del contesto CUDA e da ciò che altro usa la GPU → rumore. Il footprint calcolato è esatto e riproducibile. |
 | Log-log nei grafici | Una legge di potenza N^α diventa una retta di pendenza α: la pendenza ~2 *dimostra visivamente* l'O(N²). |
-| Verifica speedup vs rapporto FLOPS | RTX 2060 / GTX 1650 Max-Q ≈ 7,2/2,3 ≈ 3,1×, coerente con il ~3× misurato → conferma che la metrica misura la GPU e non l'host. |
+| Verifica speedup vs rapporto FLOPS | RTX 2060 / GTX 1650 Max-Q ≈ 7,2/2,3 ≈ 3,1×, coerente con il ~3× misurato, quindi la metrica misura la GPU e non l'host. |
+| Stress test con soli M = 2 e 3 | Il costo è O(N²·M): N determina il regime, M è un moltiplicatore. Due valori bastano a mostrare che le curve sono parallele. La dipendenza da M si studia a parte, a N fisso. |
+| Suite `vars` con N fisso e M da 2 a 64 | Isola un fattore alla volta. I valori 16/17 e 32/33 stanno a cavallo delle soglie del codice: oltre 16 il pairwise usa più tile, oltre 32 scattano `k += 32` e la seconda tile della trasposizione. |
+| Confronto sugli indici e non sui conteggi | Due implementazioni potrebbero marcarne lo stesso numero senza marcare le stesse: il conteggio è necessario ma non sufficiente. |
 
-Istanze degeneri (quasi tutto ridondante nei dataset random): dichiarato in §4.5 — irrilevante per i tempi perché il pairwise fa comunque *tutti* i confronti, qualunque sia l'esito.
+Istanze degeneri (quasi tutto ridondante nei dataset random): dichiarato in §4.5, irrilevante per i tempi perché il pairwise fa comunque *tutti* i confronti, qualunque sia l'esito. Il motivo è combinatorio: ogni disequazione ha N−1 possibili dominatori, e basta che uno la implichi. Infatti la frazione cresce con N (87,8% a N=1024, 99,9% a N=4096) e cala con M (da 3896 su 4096 a M=2 fino a 33 su 4096 a M=64).
+
+### Cosa dimostra la verifica di correttezza, su tre livelli
+
+1. **Sei casi con verità nota**, calcolata per enumerazione dei punti interi, uno per ramo dell'algoritmo: dominio, pairwise, assenza di ridondanza, implicazione visibile solo nel dominio, mutua implicazione col tie-break, lower bound non nulli.
+2. **Conteggi coincidenti** fra quattro GPU, CPU sequenziale e cinque configurazioni OpenMP, su tutte le istanze dei benchmark.
+3. **Indici coincidenti**, verificati con `compare_cpu_gpu.py` su tutte e tre le suite: 84 confronti, nessuna divergenza, comprese le configurazioni a più tile fino a M = 64.
 
 ---
 
@@ -321,7 +359,11 @@ Istanze degeneri (quasi tutto ridondante nei dataset random): dichiarato in §4.
 - **Shared memory**: on-chip, ~100× più veloce della globale, visibile solo dentro il blocco, vive quanto il blocco. È la ragione del tiling.
 - **`__syncthreads()`**: barriera per *tutti* i thread del blocco. Guai a metterla dentro un ramo divergente (deadlock). Non sincronizza tra blocchi (per quello serve terminare il kernel).
 - **Pinned memory**: vedi §3.
-- **Stream ed eventi**: code di esecuzione asincrone; gli eventi timestampano nel flusso del device (vedi §8).
+- **Stream ed eventi**: code di esecuzione asincrone; gli eventi timestampano nel flusso del device (vedi §8). Tutto il progetto usa lo stream di default, quindi i tre kernel sono serializzati.
+- **Maschera di attività**: campo di 32 bit che dichiara quali lane partecipano a una primitiva warp-level; serve da Volta, dove i thread hanno program counter indipendenti (vedi §6).
+- **Strong scaling**: problema di dimensione fissa, si aumentano le unità di calcolo, si misura la riduzione del tempo. **Weak scaling**: si aumentano insieme problema e unità, si verifica se il tempo resta costante. Voi misurate il primo, su due assi: thread OpenMP e SM delle GPU.
+- **Efficienza**: E = S/p, speedup diviso numero di unità. Nel confronto OpenMP p sono i thread; nel confronto fra GPU è il throughput aggregato SM × frequenza.
+- **SMT (simultaneous multithreading)**: due thread logici per core fisico che condividono le stesse unità di esecuzione; il secondo sfrutta i cicli in cui il primo è in stallo. Non è nelle slide, sta nel capitolo 3 di Hennessy-Patterson, indicato come materiale di studio.
 
 ---
 
@@ -345,7 +387,14 @@ Istanze degeneri (quasi tutto ridondante nei dataset random): dichiarato in §4.
 16. **Come miglioreresti il progetto?** → Griglia triangolare (i<j, dimezza i confronti), skip dei vincoli già marcati, LP esatto per i casi dubbi, generatore con garanzia di feasibilità, double/tolleranza. (È la lista "sviluppi futuri" della Sezione 7.)
 17. **Che complessità hanno le fasi?** → Trasposizione O(N·R); dominio O(N·R) lavoro totale, O(R/32 + log 32) passi paralleli per vincolo; pairwise O(N²·R) lavoro, O(R) per thread.
 18. **Cos'è l'occupancy e da cosa è limitata qui?** → Warp attivi/massimi per SM; qui i kernel usano poca shared (≈2,2 KB il pairwise) e pochi registri → occupancy alta, non è il fattore limitante.
+19. **A cosa serve la maschera `0xffffffff`?** → Dichiara quali lane partecipano allo scambio. Da Volta i thread di un warp hanno PC indipendenti, quindi la primitiva deve sapere chi si incontra in quel punto. Con 16 thread sarebbe scorretta: da qui il passaggio a 32.
+20. **Perché l'efficienza OpenMP crolla a 12 thread?** → Perché si superano i 6 core fisici: da lì in poi sono thread logici che condividono le stesse unità di esecuzione (SMT). La rottura cade esattamente sulla soglia dichiarata nella tabella hardware.
+21. **Come sapete che non è la banda di memoria a saturare?** → Si sarebbe degradata gradualmente già da 2–3 thread, mentre l'efficienza resta fra 0,98 e 0,93 fino a sei. E i dati stanno in cache (meno di mezzo MB), quindi il carico è compute-bound.
+22. **Perché lo stress test usa solo M = 2 e 3?** → N determina il regime, M è un moltiplicatore: due valori bastano a mostrare curve parallele. La dipendenza da M è misurata a parte, a N fisso, nella suite `vars`.
+23. **Il warp shuffle diventa utile con più variabili?** → No, l'abbiamo testato fino a M = 64: vince sempre ma di 2–7 µs, e il vantaggio non cresce. La riduzione su un warp fa sempre 5 passi, con M cresce solo l'accumulo che la precede.
+24. **Perché L e U non sono in constant memory?** → Sarebbe legittimo, ma con R ≤ 5 occupano pochi byte, stanno in una riga di cache e nel pairwise sono già promossi in shared una volta per blocco: eliminerebbe una latenza già ammortizzata.
+25. **Come garantite che GPU e CPU calcolino la stessa cosa?** → Su tre livelli: sei casi con verità nota per enumerazione, conteggi coincidenti su tutte le configurazioni, e confronto indice per indice su tutte le suite (84 confronti, nessuna divergenza).
 
 ---
 
-*Consiglio per l'orale: per ogni scelta del progetto, la struttura della risposta è sempre "cosa fa → perché è meglio dell'alternativa → come lo abbiamo verificato". La relazione contiene già tutte e tre le parti; questa guida le collega al codice.*
+*Consiglio per l'orale: per ogni scelta del progetto, la struttura della risposta è sempre "cosa fa, perché è meglio dell'alternativa, come lo abbiamo verificato". La relazione contiene già tutte e tre le parti; questa guida le collega al codice, e `DECISIONI.md` raccoglie le scelte una per una.*
