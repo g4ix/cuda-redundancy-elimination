@@ -228,15 +228,6 @@ python benchmark.py --machine rtx2060_shfl   --binary ./redundancy_checker_shfl 
 
 Anche con M = 64 il kernel dominio resta tra 16 e 27 µs e il warp shuffle guadagna solo pochi microsecondi: la riduzione su un warp richiede sempre 5 passi, qualunque sia M (Sezione 6 della relazione).
 
-### Confronto CPU/GPU sugli indici
-
-`compare_cpu_gpu.py` esegue la baseline CPU e le versioni GPU sugli stessi file e confronta, file per file, gli indici delle disequazioni ridondanti (i CSV dei benchmark salvano solo il loro numero). Di default usa `benchmark_small` e `benchmark_large`; altre cartelle o file si passano come argomenti:
-
-```bash
-make both && make cpu
-python compare_cpu_gpu.py --binary ./redundancy_checker --binary ./redundancy_checker_shfl
-```
-
 ---
 
 ## Struttura del progetto
@@ -250,7 +241,6 @@ run_tests.sh/.bat    # Esegue il binario su tutti i test/ e lancia validate_test
 validate_tests.py    # Confronta l'output del binario con gli esiti attesi (PASS/FAIL)
 system_generator.py  # Generatore di sistemi di disequazioni casuali per i benchmark
 benchmark.py         # Raccolta tempi su una macchina + grafici/tabella di confronto tra macchine
-compare_cpu_gpu.py   # Confronta gli indici ridondanti della baseline CPU con le versioni GPU
 benchmark/           # Dataset di input per i benchmark
   benchmark_small/     # Suite piccola (N fino a 512)
   benchmark_large/     # Suite grande / stress test (N fino a 16384)

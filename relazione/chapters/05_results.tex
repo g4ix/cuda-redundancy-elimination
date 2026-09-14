@@ -322,10 +322,10 @@ con \texttt{-fopenmp}, fornisce anche la variante multithread discussa più avan
 trasposizione è omessa perché su CPU l'accesso row-major alla matrice è già cache-friendly. La correttezza è stata
 verificata sia sui casi di test sia su tutti i dataset dei benchmark. I CSV registrano il
 solo numero di disequazioni marcate, che coincide su tutte e quattro le configurazioni
-GPU; per un controllo più stringente lo script \texttt{compare\_cpu\_gpu.py} esegue la
-baseline e le versioni GPU sugli stessi file e ne confronta gli indici uno per uno.
-Su tutte le suite, comprese le istanze con $M$ fino a $64$ che attivano i percorsi di
-codice a più tile, gli insiemi di disequazioni marcate coincidono esattamente.
+GPU; per un controllo più stringente abbiamo eseguito la baseline e le versioni GPU sugli
+stessi file confrontandone gli indici uno per uno. Su tutte le suite, comprese le istanze
+con $M$ fino a $64$ che attivano i percorsi di codice a più tile, gli insiemi di
+disequazioni marcate coincidono esattamente.
 
 La misura è metodologicamente omogenea a quella delle GPU: si cronometra il solo tempo
 di calcolo (l'equivalente del tempo dei soli kernel, quindi al netto dei trasferimenti

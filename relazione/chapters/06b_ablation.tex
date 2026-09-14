@@ -62,9 +62,8 @@ inizializzazione del contesto CUDA esclusa dalla misura.
 \subsection{Risultati}
 Il primo esito riguarda la correttezza: su tutte e quattro le macchine la versione con
 warp shuffle marca lo stesso numero di disequazioni ridondanti della versione in
-shared memory, e il confronto indice per indice condotto con
-\texttt{compare\_cpu\_gpu.py} conferma che si tratta esattamente delle medesime
-disequazioni. La variante è quindi corretta e non altera il risultato dell'algoritmo,
+shared memory, e il confronto condotto indice per indice conferma che si tratta
+esattamente delle medesime disequazioni. La variante è quindi corretta e non altera il risultato dell'algoritmo,
 come atteso dal fatto che le due implementazioni calcolano la medesima riduzione.
 
 La Tabella~\ref{tab:ablation} riporta il tempo mediano del solo kernel di dominio per
